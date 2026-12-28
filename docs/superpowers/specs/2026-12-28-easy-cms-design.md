@@ -43,7 +43,7 @@ Die Wahl der Technik wurde dem Umsetzer überlassen.
 ## Inhaltsmodell
 - **Eintrag** (Seite oder Beitrag): Menü-Position (Hauptmenü / Fußzeile / keines), Elternseite (eine Ebene), Reihenfolge, Papierkorb-Zeitpunkt.
 - **Sprachfassung** je Eintrag und Sprache: Entwurf und veröffentlichter Stand (JSON: Titel, Adresse, Beschreibung, Vorschaubild, Bausteine), Versionsnummer.
-- **Version**: Bei jedem Veröffentlichen gespeichert, mit Person, Zeitpunkt und „von Hand“ / „Claude“. Die letzten 50 je Sprachfassung bleiben.
+- **Version**: Bei jedem Veröffentlichen gespeichert, mit Person, Zeitpunkt und „von Hand“ / „Claude“. Alte Versionen werden ab 50 je Sprachfassung ausgedünnt; von Hand erstellte Versionen verdrängt Claude dabei nie.
 - Standardsprache ohne Präfix, andere unter `/en/…`; `hreflang` und Sprachumschalter. Nicht übersetzte Seiten erscheinen in der anderen Sprache nicht.
 - Beiträge unter `/news/…`, Übersicht `/news` mit Blättern, RSS je Sprache.
 
@@ -67,6 +67,14 @@ Prüfung, Darstellung und die Beschreibung für Claude. Text ist HTML mit fester
 - **Werkzeuge:** Überblick, Seite lesen/anlegen/ändern (ganze Seite oder einzelne Bausteine), veröffentlichen, offline nehmen, in Papierkorb/zurückholen, Versionen auflisten/wiederherstellen, Bilder auflisten/von Webadresse übernehmen/Alternativtext, Website- und Design-Einstellungen (nur Admin).
 - Änderungen gehen direkt live. **Ausnahme:** Liegt ein unveröffentlichter Entwurf eines Menschen vor, speichert Claude nur in den Entwurf und fragt nach, damit nichts Halbfertiges online geht.
 - **Nicht** über Claude: Kontaktnachrichten (personenbezogen), Benutzer, Passwörter, endgültiges Löschen.
+
+## Festlegungen aus der Prüfung (Vorschläge des Umsetzers)
+1. **Rückgängig gilt für alles, was Claude ändern kann:** Ein Änderungsprotokoll hält vorher/nachher fest, auch für Menü-Position, Einstellungen, Design und Alternativtexte. Wurde danach weitergearbeitet, überschreibt „Rückgängig“ nichts, sondern verweist auf die Versionen.
+2. **Unterordner:** Das CMS läuft überall; der Claude-Connector ist für Domain oder Subdomain zugesichert. Im Unterordner bestmöglich, der Selbsttest sagt, ob es klappt und was fehlt.
+3. **Updates:** Neue Dateien darüberladen; `data/` und `uploads/` sind nicht im Paket, die Datenbank aktualisiert sich selbst. Sicherung zurückspielen = Dateien zurückkopieren.
+4. **Menschlicher Entwurf:** Claudes Änderung sichert ihn vorher als Version. Claude darf den Entwurf erst veröffentlichen, wenn es die Zustimmung ausdrücklich mitgibt.
+5. **Sprachen:** Name, Untertitel und Fußzeilentext je Sprache. Die Standardsprache wird bei der Installation gewählt und bleibt fest.
+6. **Kontaktformular:** feste Felder (Name, E-Mail, Telefon optional, Nachricht), ein Empfänger für die ganze Website (nur Admin), Posteingang plus E-Mail per `mail()`, Löschen von Hand.
 
 ## Sicherheit
 CSRF-Schutz, vorbereitete SQL-Anweisungen, Ausgabe-Escaping, strikte CSP, HttpOnly/SameSite-Cookies,

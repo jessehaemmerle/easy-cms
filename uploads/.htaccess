@@ -1,0 +1,16 @@
+# Hier liegen nur Bilder und PDF-Dateien. Alles andere wird nicht ausgeliefert und nie ausgeführt.
+<IfModule mod_authz_core.c>
+  Require all denied
+  <FilesMatch "^[a-z0-9-]+\.(webp|png|jpg|pdf)$">
+    Require all granted
+  </FilesMatch>
+</IfModule>
+<IfModule !mod_authz_core.c>
+  Order allow,deny
+  <FilesMatch "^[a-z0-9-]+\.(webp|png|jpg|pdf)$">
+    Allow from all
+  </FilesMatch>
+</IfModule>
+<IfModule mod_headers.c>
+  Header set X-Content-Type-Options nosniff
+</IfModule>

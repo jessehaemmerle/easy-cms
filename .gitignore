@@ -1,0 +1,10 @@
+/vendor/
+/node_modules/
+/data/*
+!/data/.htaccess
+/uploads/*
+!/uploads/.htaccess
+/dist/
+.phpunit.cache
+.phpunit.result.cache
+/test-results/

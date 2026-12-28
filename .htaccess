@@ -1,0 +1,22 @@
+# Easy CMS: Alles läuft über index.php. Nur Gestaltung, hochgeladene Dateien und
+# einzelne Dateien direkt im Hauptordner (z. B. google123.html, favicon.ico) werden so ausgeliefert.
+DirectoryIndex index.php
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  # Manche Server reichen den Anmelde-Kopf nicht an PHP weiter; Claude braucht ihn.
+  RewriteCond %{HTTP:Authorization} .
+  RewriteRule ^ - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+  RewriteRule ^index\.php$ - [L]
+  RewriteCond %{REQUEST_FILENAME} -f
+  RewriteRule ^(assets/|uploads/|\.well-known/acme-challenge/|[^/.][^/]*\.(html|txt|ico|png|xml|webmanifest)$) - [L]
+  RewriteRule ^ index.php [L]
+</IfModule>
+<IfModule mod_expires.c>
+  ExpiresActive On
+  ExpiresByType font/woff2 "access plus 1 year"
+  ExpiresByType image/webp "access plus 1 year"
+</IfModule>
+<IfModule mod_php.c>
+  php_value upload_max_filesize 32M
+  php_value post_max_size 34M
+</IfModule>

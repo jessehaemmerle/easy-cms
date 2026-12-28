@@ -121,7 +121,7 @@ final class Content
     public function findRedirect(string $type, string $lang, string $slug): ?int
     {
         return $this->db->val('SELECT r.entry_id FROM redirects r JOIN entries e ON e.id = r.entry_id JOIN texts t ON t.entry_id = e.id AND t.lang = r.lang
-            WHERE r.type = ? AND r.lang = ? AND r.slug = ? AND e.trashed_at IS NULL AND t.published IS NOT NULL', [$type, $lang, $slug]);
+            WHERE r.type = ? AND r.lang = ? AND r.slug = ? AND e.trashed_at IS NULL AND t.published IS NOT NULL ORDER BY r.rowid DESC LIMIT 1', [$type, $lang, $slug]);
     }
 
     /** @return list<array<string,mixed>> */
@@ -200,7 +200,9 @@ final class Content
                 throw new Conflict(t('Diese Seite gibt es in dieser Sprache schon.'));
             }
             $doc = $this->normalize($e, $lang, $doc, null, $by);
+            $version = $this->firstVersion($id, $lang);
             $this->db->insert('texts', [
+                'version' => $version,
                 'entry_id' => $id, 'lang' => $lang, 'slug' => $doc['slug'], 'draft' => Util::json($doc),
                 'published' => $publish ? Util::json($doc) : null, 'hand_draft' => (int) (!$publish && !$by->isClaude()),
                 'updated_at' => time(), 'updated_by' => $by->userId, 'updated_source' => $by->source,
@@ -209,7 +211,7 @@ final class Content
                 $this->claimAddress($e, $lang, $doc['slug']);
             }
             $change = $this->changes->add('text', $action, $by, null, $this->state($id, $lang), $id, $lang);
-            return ['version' => 1, 'change_id' => $change];
+            return ['version' => $version, 'change_id' => $change];
         });
     }
 
@@ -420,6 +422,7 @@ final class Content
             }
             $draft['slug'] = $slug;
             $this->db->insert('texts', [
+                'version' => $this->firstVersion($id, $lang),
                 'entry_id' => $id, 'lang' => $lang, 'slug' => $slug, 'draft' => Util::json($draft), 'published' => $published === null ? null : Util::json($published),
                 'hand_draft' => (int) $c['before']['hand'], 'updated_at' => time(), 'updated_by' => $by->userId, 'updated_source' => $by->source,
             ]);
@@ -610,7 +613,7 @@ final class Content
         return (bool) $this->db->val('SELECT 1 FROM texts t JOIN entries x ON x.id = t.entry_id WHERE x.type = ? AND x.id <> ? AND x.trashed_at IS NULL AND t.lang = ? AND t.slug = ?', [$e['type'], $e['id'], $lang, $slug]);
     }
 
-    /** Legt die öffentliche Adresse fest und leitet die bisherige dorthin um. */
+    /** Legt die öffentliche Adresse fest und leitet die bisherige dorthin um. Hatten mehrere Seiten sie, gilt die letzte, die noch online ist. */
     private function claimAddress(array $e, string $lang, string $slug): void
     {
         $old = $this->db->val('SELECT slug FROM texts WHERE entry_id = ? AND lang = ?', [$e['id'], $lang]);
@@ -636,6 +639,13 @@ final class Content
             $this->db->run('UPDATE texts SET slug = ?, draft = ?, published = ?, version = version + 1 WHERE entry_id = ? AND lang = ?',
                 [$slug, Util::json($t['draft']), $t['published'] === null ? null : Util::json($t['published']), $e['id'], $r['lang']]);
         }
+    }
+
+    /** Gab es die Sprachfassung schon einmal, zählt sie weit oberhalb weiter. Sonst hielte ein noch offener Editor sie für seine. */
+    private function firstVersion(int $id, string $lang): int
+    {
+        $last = $this->db->val('SELECT MAX(id) FROM changes WHERE entry_id = ? AND lang = ?', [$id, $lang]);
+        return $last ? max(time(), (int) $last) + (int) $last : 1;
     }
 
     private function store(int $id, string $lang, array $draft, ?array $published, int $hand, Actor $by): void

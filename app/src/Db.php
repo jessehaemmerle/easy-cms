@@ -30,7 +30,7 @@ final class Db
             PRIMARY KEY (entry_id, lang));
         CREATE INDEX texts_slug ON texts(lang, slug);
         CREATE TABLE redirects (lang TEXT NOT NULL, type TEXT NOT NULL, slug TEXT NOT NULL,
-            entry_id INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE, PRIMARY KEY (lang, type, slug));
+            entry_id INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE, PRIMARY KEY (lang, type, slug, entry_id));
         CREATE TABLE changes (
             id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, action TEXT NOT NULL, entry_id INTEGER, lang TEXT,
             before TEXT, after TEXT, user_id INTEGER, source TEXT NOT NULL, created_at INTEGER NOT NULL, undone_at INTEGER);

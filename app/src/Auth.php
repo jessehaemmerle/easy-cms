@@ -116,13 +116,19 @@ final class Auth
     public function remember(int $userId, Response $res): Response
     {
         $id = Util::token(12);
-        return $res->cookie(self::DEVICE, $id . '.' . $this->sign("device:$userId:$id"), time() + 365 * 86400);
+        return $res->cookie(self::DEVICE, $id . '.' . $this->deviceSign($userId, $id), time() + 365 * 86400);
     }
 
     private function device(Request $req, int $userId): ?string
     {
         [$id, $mac] = explode('.', $req->cookies[self::DEVICE] ?? '') + ['', ''];
-        return $id !== '' && hash_equals($this->sign("device:$userId:$id"), $mac) ? $id : null;
+        return $id !== '' && hash_equals($this->deviceSign($userId, $id), $mac) ? $id : null;
+    }
+
+    /** Hängt am Passwort: Nach einer Änderung gilt kein früherer Browser mehr als bekannt. */
+    private function deviceSign(int $userId, string $id): string
+    {
+        return $this->sign("device:$userId:$id:" . ($this->app->users()->get($userId)['password_hash'] ?? ''));
     }
 
     private function sign(string $what): string

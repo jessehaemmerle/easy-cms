@@ -233,4 +233,48 @@ final class ReviewTest extends CmsTestCase
         $c->undo($q['change_id'], $this->claude);
         self::assertSame('/neu', $this->req('GET', '/alt')->headers['Location'] ?? '');
     }
+
+    public function testAddressFindsItsWayBackThroughSeveralOwners(): void
+    {
+        $c = $this->app->content();
+        $a = $c->create('page', 'de', $this->doc('Alt', 'Hallo', ['slug' => 'alt']), $this->admin, [], true);
+        $c->edit($a['id'], 'de', $this->doc('Neu', 'Hallo', ['slug' => 'neu']), $a['version'], $this->admin, true);
+        $y = $c->create('page', 'de', $this->doc('Alt', 'Hallo', ['slug' => 'alt']), $this->claude, [], true);
+        $move = $c->edit($y['id'], 'de', $this->doc('Weg', 'Hallo', ['slug' => 'weg']), $y['version'], $this->claude, true);
+        self::assertSame('/weg', $this->req('GET', '/alt')->headers['Location'], 'Zuletzt gehörte die Adresse der zweiten Seite');
+        $c->undo($move['change_id'], $this->claude);
+        $c->undo($y['change_id'], $this->claude);
+        self::assertSame('/neu', $this->req('GET', '/alt')->headers['Location'] ?? '');
+    }
+
+    public function testPasswordChangeForgetsKnownBrowsers(): void
+    {
+        $this->login();
+        unset($this->cookies['easycms']);
+        $this->app->users()->setPassword(1, 'ein-ganz-neues-passwort');
+        $old = $this->cookies;
+        for ($i = 0; $i < 8; $i++) {
+            $this->cookies = [];
+            $this->req('POST', '/admin/login', ['email' => 'ada@example.org', 'password' => 'falsch']);
+        }
+        $this->cookies = $old;
+        self::assertSame(422, $this->req('POST', '/admin/login', ['email' => 'ada@example.org', 'password' => 'ein-ganz-neues-passwort'])->status);
+    }
+
+    public function testReturnedTextIsNewerThanAnyOpenEditor(): void
+    {
+        $c = $this->app->content();
+        $this->app->settings()->update(['langs' => ['de', 'en']], $this->admin);
+        $p = $c->create('page', 'de', $this->doc('Team'), $this->admin, [], true);
+        $t = $c->translate($p['id'], 'en', $this->doc('Our team'), $this->admin, true);
+        $e = $c->edit($p['id'], 'en', $this->doc('Seen'), $t['version'], $this->admin, true);
+        $c->undo($e['change_id'], $this->claude);
+        $c->undo($t['change_id'], $this->claude);
+        $c->undo($this->app->changes()->all(null, 1)[0]['id'], $this->claude);
+        self::assertGreaterThan($e['version'] + 1, $c->text($p['id'], 'en')['version']);
+        $c->undo($this->app->changes()->all(null, 1)[0]['id'], $this->claude);
+        $again = $c->translate($p['id'], 'en', $this->doc('Again'), $this->claude, true);
+        self::assertSame($again['version'], $c->text($p['id'], 'en')['version']);
+        self::assertGreaterThan($e['version'] + 1, $again['version']);
+    }
 }

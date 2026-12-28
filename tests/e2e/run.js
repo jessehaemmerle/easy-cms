@@ -357,7 +357,7 @@ function png(w, h2, [r, g, b]) {
     const photo = Buffer.from(big, 'base64');
     assert.ok(photo.length > 2 * 1048576);
     await page.locator('[data-upload] [type=file]').setInputFiles({ name: 'handyfoto.jpg', mimeType: 'image/jpeg', buffer: photo });
-    await page.getByRole('button', { name: 'Hochladen' }).click();
+    await page.getByRole('button', { name: 'Hochladen', exact: true }).click();
     await page.getByText('handyfoto.jpg').waitFor({ timeout: 15000 });
     await shot('18-mediathek', page, true);
     await page.goto(base + '/admin/pages');

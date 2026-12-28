@@ -21,6 +21,7 @@ abstract class CmsTestCase extends TestCase
 
     protected function setUp(): void
     {
+        \EasyCms\I18n::setLocale('de'); // andere Tests stellen auf Englisch um
         $this->dir = sys_get_temp_dir() . '/easycms-' . bin2hex(random_bytes(6));
         mkdir($this->dir . '/data', 0777, true);
         mkdir($this->dir . '/uploads', 0777, true);

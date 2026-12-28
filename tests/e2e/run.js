@@ -273,13 +273,19 @@ function png(w, h2, [r, g, b]) {
     const client = await fetch(meta.registration_endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ client_name: 'Claude', redirect_uris: [callback], token_endpoint_auth_method: 'none', grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'] }) }).then((r) => r.json());
     const verifier = crypto.randomBytes(32).toString('base64url');
     const q = new URLSearchParams({ response_type: 'code', client_id: client.client_id, redirect_uri: callback, state: 'xyz', code_challenge: crypto.createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256', resource: resource.resource });
-    await ctx.route('https://claude.ai/**', (r) => r.fulfill({ body: 'Zurück in Claude' }));
     await page.goto(`${meta.authorization_endpoint}?${q}`);
     await shot('15-zustimmung');
+    // Die Antwort lesen, ihr aber nicht folgen: Der Test darf das echte claude.ai nicht ansprechen.
+    const sent = new Promise((done) => page.route('**/oauth/authorize', async (r) => {
+      const res = await r.fetch({ maxRedirects: 0 });
+      done(res.headers().location);
+      await r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: 'Zurück in Claude' });
+    }));
     await page.getByRole('button', { name: 'Verbinden' }).click();
-    await page.waitForURL(/claude\.ai/);
-    const back = new URL(page.url()).searchParams;
+    const back = new URL(await sent).searchParams;
+    await page.unroute('**/oauth/authorize');
     assert.equal(back.get('state'), 'xyz');
+    await page.getByText('Zurück in Claude').waitFor();
     const tokens = await fetch(meta.token_endpoint, { method: 'POST', body: new URLSearchParams({ grant_type: 'authorization_code', code: back.get('code'), client_id: client.client_id, redirect_uri: callback, code_verifier: verifier, resource: resource.resource }) }).then((r) => r.json());
     token = tokens.access_token;
     assert.ok(token && tokens.refresh_token);

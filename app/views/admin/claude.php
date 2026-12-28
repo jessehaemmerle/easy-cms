@@ -20,7 +20,7 @@
 <p class="help"><?= e(t('Im kostenlosen Claude-Tarif ist ein eigener Konnektor möglich. In Team- und Enterprise-Tarifen fügt ihn zuerst ein Inhaber der Organisation hinzu.')) ?></p></section>
 <section aria-labelledby="test"><h2 id="test"><?= e(t('Klappt die Verbindung?')) ?></h2>
 <p><?= e(t('Der Test prüft, ob dein Webspace alles durchlässt, was Claude braucht.')) ?></p>
-<p><button type="button" class="button is-plain" data-selftest="<?= e($app->settings()->baseUrl()) ?>"><?= e(t('Verbindung testen')) ?></button></p><ul class="checks" role="status"></ul>
+<p><button type="button" class="button is-plain" data-selftest="<?= e($app->settings()->baseUrl()) ?>"><?= e(t('Verbindung testen')) ?></button></p><div role="status"><ul class="checks"></ul></div>
 <?php if ($sub): ?><p class="help"><?= e(t('Deine Website liegt in einem Unterordner. Meist klappt die Verbindung trotzdem; wenn nicht, richte für die Website eine eigene Subdomain ein.')) ?></p><?php endif ?></section>
 <section aria-labelledby="log"><h2 id="log"><?= e(t('Was Claude geändert hat')) ?></h2>
 <?php if (!$changes): ?><p class="muted"><?= e(t('Noch nichts.')) ?></p><?php else: ?><ul class="rows"><?php foreach ($changes as $c): ?>

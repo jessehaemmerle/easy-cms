@@ -3,8 +3,9 @@
 declare(strict_types=1);
 
 try {
-    $request = EasyCms\Request::fromGlobals();
-    (new EasyCms\App(dirname(__DIR__)))->handle($request)->send($request);
+    $app = new EasyCms\App(dirname(__DIR__));
+    $request = EasyCms\Request::fromGlobals((array) $app->config('proxies'));
+    $app->handle($request)->send($request);
 } catch (Throwable $e) {
     error_log('Easy CMS: ' . $e);
     if (!headers_sent()) {

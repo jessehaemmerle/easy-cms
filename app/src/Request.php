@@ -33,7 +33,8 @@ final class Request
         $this->path = mb_check_encoding($path, 'UTF-8') && !preg_match('/[\x00-\x1f\\\\]/', $path) ? '/' . ltrim($path, '/') : '/%';
     }
 
-    public static function fromGlobals(): self
+    /** @param list<string> $proxies eigene Proxys, deren X-Forwarded-For gilt */
+    public static function fromGlobals(array $proxies = []): self
     {
         $s = $_SERVER;
         $base = rtrim(str_replace('\\', '/', dirname((string) ($s['SCRIPT_NAME'] ?? '/index.php'))), '/.');
@@ -61,7 +62,7 @@ final class Request
         $host = strtolower((string) ($s['HTTP_HOST'] ?? 'localhost'));
         return new self(
             strtoupper((string) ($s['REQUEST_METHOD'] ?? 'GET')), $path === '' ? '/' : $path, $_GET, $_POST, $headers, array_filter($_COOKIE, 'is_string'),
-            (string) file_get_contents('php://input', false, null, 0, 4 << 20), $_FILES, (string) ($s['REMOTE_ADDR'] ?? ''),
+            (string) file_get_contents('php://input', false, null, 0, 4 << 20), $_FILES, Util::client((string) ($s['REMOTE_ADDR'] ?? ''), $headers['x-forwarded-for'] ?? '', $proxies),
             $https ? 'https' : 'http', preg_match('/^[a-z0-9.-]+(:\d+)?$|^\[[0-9a-f:]+\](:\d+)?$/', $host) ? $host : 'localhost', $base,
         );
     }

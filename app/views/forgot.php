@@ -12,8 +12,8 @@
 <details<?= $sent ? ' open' : '' ?>><summary><?= e(t('Es kommt keine E-Mail an')) ?></summary>
 <ol>
   <li><?= e(t('Sieh im Spam-Ordner nach.')) ?></li>
-  <li><?= e(t('Oder lege per FTP im Ordner „data“ eine Textdatei mit dem Namen %s an. Hinein kommt nur deine E-Mail-Adresse.', \EasyCms\Auth::RESET_FILE)) ?></li>
-  <li><?= e(t('Fordere den Link hier noch einmal an. Du kannst dann sofort ein neues Passwort festlegen.')) ?></li>
+  <li><?= e(t('Oder lege per FTP im Ordner „data“ eine Textdatei mit dem Namen %s an. Hinein kommt nur dieser Code:', \EasyCms\Auth::RESET_FILE)) ?> <code><?= e($code) ?></code></li>
+  <li><?= e(t('Fordere den Link dann in diesem Browser noch einmal an. Du kannst dann sofort ein neues Passwort festlegen.')) ?></li>
 </ol></details>
 <p><a href="<?= e($app->url('/admin/login')) ?>"><?= e(t('Zurück zur Anmeldung')) ?></a></p>
 <?php $body = ob_get_clean(); require __DIR__ . '/frame.php';

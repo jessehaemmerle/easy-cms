@@ -136,7 +136,7 @@ final class Admin
         }
         $auth = $this->app->auth();
         try {
-            $u = $auth->attempt($this->req->str('email'), $this->req->str('password'), $this->req->ip);
+            $u = $auth->attempt($this->req->str('email'), $this->req->str('password'), $this->req);
             $error = t('E-Mail-Adresse oder Passwort stimmt nicht.');
         } catch (InvalidInput $e) {
             [$u, $error] = [null, $e->getMessage()];
@@ -147,17 +147,18 @@ final class Admin
 
     private function forgot(): Response
     {
+        $page = fn(array $vars, int $status = 200) => $this->app->auth()->offerReset($this->req, fn(string $code) => $this->outside('forgot', $vars + ['code' => $code], $status));
         if ($this->req->method !== 'POST') {
-            return $this->outside('forgot', ['sent' => false, 'email' => '']);
+            return $page(['sent' => false, 'email' => '']);
         }
         $email = $this->req->str('email');
         try {
-            $link = $this->app->auth()->requestReset($email, $this->req->ip);
+            $link = $this->app->auth()->requestReset($email, $this->req);
         } catch (InvalidInput $e) {
-            return $this->outside('forgot', ['sent' => false, 'email' => $email, 'error' => $e->getMessage()], 422);
+            return $page(['sent' => false, 'email' => $email, 'error' => $e->getMessage()], 422);
         }
         I18n::setLocale(I18n::fromBrowser($this->req->header('accept-language')));
-        return $link !== null ? Response::redirect($link) : $this->outside('forgot', ['sent' => true, 'email' => $email]);
+        return $link !== null ? Response::redirect($link) : $page(['sent' => true, 'email' => $email]);
     }
 
     private function reset(): Response
@@ -165,7 +166,7 @@ final class Admin
         $token = $this->req->str('token') ?: $this->req->q('token');
         $id = $this->app->auth()->resetUser($token);
         if (!$id) {
-            return $this->outside('forgot', ['sent' => false, 'email' => '', 'error' => t('Dieser Link ist abgelaufen oder wurde schon benutzt. Fordere einen neuen an.')], 422);
+            return $this->app->auth()->offerReset($this->req, fn(string $code) => $this->outside('forgot', ['code' => $code, 'sent' => false, 'email' => '', 'error' => t('Dieser Link ist abgelaufen oder wurde schon benutzt. Fordere einen neuen an.')], 422));
         }
         if ($this->req->method !== 'POST') {
             return $this->outside('reset', ['token' => $token])->with('Referrer-Policy', 'no-referrer');
@@ -175,7 +176,7 @@ final class Admin
         } catch (InvalidInput $e) {
             return $this->outside('reset', ['token' => $token, 'error' => $e->getMessage()], 422);
         }
-        return Response::redirect($this->app->url('/admin/login?reset=1'));
+        return $this->app->auth()->remember($id, Response::redirect($this->app->url('/admin/login?reset=1')));
     }
 
     private function logout(): Response
@@ -349,7 +350,9 @@ final class Admin
     private function restore(): Response
     {
         [$id, $lang] = [$this->id(), $this->lang()];
-        return $this->attempt(fn() => $this->app->content()->restore($id, $lang, (int) $this->req->str('version'), $this->by), "/edit?id=$id&lang=$lang", t('Diese Version ist wieder online.'));
+        $version = (int) $this->req->str('version');
+        $draft = ($this->app->changes()->get($version)['kind'] ?? '') === 'hand';
+        return $this->attempt(fn() => $this->app->content()->restore($id, $lang, $version, $this->by), "/edit?id=$id&lang=$lang", $draft ? t('Dieser Entwurf ist zurück. Online geht er erst, wenn du ihn veröffentlichst.') : t('Diese Version ist wieder online.'));
     }
 
     private function arrange(): Response

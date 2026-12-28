@@ -46,10 +46,26 @@ final class Util
         return '';
     }
 
+    /**
+     * Besucheradresse für die Mengenbremse. Ein vorgeschalteter Proxy zählt nur, wenn er in data/config.php
+     * eingetragen ist, denn die Kopfzeile kann jeder schicken. IPv6 zählt je Anschluss (/64).
+     * @param list<string> $proxies
+     */
+    public static function client(string $remote, string $forwarded, array $proxies): string
+    {
+        $last = trim((string) strrchr(',' . $forwarded, ','), ', ');
+        $ip = in_array($remote, $proxies, true) && filter_var($last, FILTER_VALIDATE_IP) ? $last : $remote;
+        $ip = (string) preg_replace('/^::ffff:(?=\d+\.)/i', '', $ip);
+        if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)) {
+            return $ip;
+        }
+        return inet_ntop(substr((string) inet_pton($ip), 0, 8) . str_repeat("\0", 8)) . '/64';
+    }
+
     public static function email(string $s): ?string
     {
         $s = trim($s);
-        return strlen($s) <= 254 && filter_var($s, FILTER_VALIDATE_EMAIL) ? $s : null;
+        return strlen($s) <= 254 && !preg_match('/[\x00-\x20\x7f]/', $s) && filter_var($s, FILTER_VALIDATE_EMAIL) ? $s : null;
     }
 
     public static function plain(string $html, int $max = 200): string

@@ -9,7 +9,7 @@ final class Settings
     public const FONTS = ['figtree', 'source-serif', 'bricolage', 'atkinson'];
     private const PER_LANG = ['site_name' => 80, 'tagline' => 160, 'footer' => 1000, 'news_title' => 80];
     /** Nur diese Einstellungen darf Claude ändern, und auch nur für einen Administrator. */
-    private const CLAUDE = ['site_name', 'tagline', 'footer', 'news_title', 'design'];
+    public const CLAUDE = ['site_name', 'tagline', 'footer', 'news_title', 'design'];
     private const DEFAULTS = [
         'site_name' => [], 'tagline' => [], 'footer' => [], 'news_title' => [], 'langs' => ['de'], 'base_url' => '',
         'contact_email' => '', 'privacy_page' => null, 'news_nav' => true,
@@ -76,6 +76,8 @@ final class Settings
     public function write(array $values, Actor $by, string $action): int
     {
         return $this->db->tx(function () use ($values, $by, $action) {
+            $changed = array_filter($values, fn($v, $key) => $v !== $this->get($key), ARRAY_FILTER_USE_BOTH);
+            $values = $changed ?: $values;
             $before = [];
             foreach ($values as $key => $v) {
                 $before[$key] = $this->get($key);

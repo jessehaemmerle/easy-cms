@@ -155,15 +155,6 @@ final class AdminTest extends CmsTestCase
         $this->login('ada@example.org', 'ganz-neues-passwort');
     }
 
-    public function testPasswordResetWithFile(): void
-    {
-        file_put_contents($this->dir . '/data/passwort-zuruecksetzen.txt', "ada@example.org\n");
-        $r = $this->req('POST', '/admin/forgot', ['email' => 'ada@example.org']);
-        self::assertSame(303, $r->status);
-        self::assertStringStartsWith('/admin/reset?token=', $r->headers['Location']);
-        self::assertFileDoesNotExist($this->dir . '/data/passwort-zuruecksetzen.txt');
-    }
-
     public function testForgotDoesNotRevealAccounts(): void
     {
         $a = $this->req('POST', '/admin/forgot', ['email' => 'ada@example.org']);

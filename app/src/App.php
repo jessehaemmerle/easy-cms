@@ -91,10 +91,10 @@ final class App
         } catch (InvalidInput $e) {
             $res = $this->error($req, 422, $e->getMessage());
         }
+        $res->headers += ['Referrer-Policy' => 'strict-origin-when-cross-origin'];
         return $res
             ->with('X-Content-Type-Options', 'nosniff')
-            ->with('X-Frame-Options', 'SAMEORIGIN')
-            ->with('Referrer-Policy', 'strict-origin-when-cross-origin');
+            ->with('X-Frame-Options', 'SAMEORIGIN');
     }
 
     private function route(Request $req): Response

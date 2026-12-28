@@ -48,6 +48,9 @@ final class Users
                 $this->keepOneAdmin($id);
             }
             $this->db->run('UPDATE users SET name = ?, email = ?, role = ?, active = ? WHERE id = ?', [trim($name), trim($email), $role, (int) $active, $id]);
+            if (strcasecmp($u['email'], trim($email)) !== 0) {
+                $this->db->run('DELETE FROM password_resets WHERE user_id = ?', [$id]);
+            }
             if (!$active) {
                 $this->signOut($id);
             }
@@ -118,6 +121,9 @@ final class Users
     {
         if (mb_strlen($password) < 10) {
             throw new InvalidInput(t('Das Passwort braucht mindestens 10 Zeichen.'));
+        }
+        if (str_contains($password, "\0")) {
+            throw new InvalidInput(t('Das Passwort enthält ein unzulässiges Zeichen.'));
         }
         if (strlen($password) > 72) {
             throw new InvalidInput(t('Das Passwort ist zu lang (höchstens 72 Zeichen).'));

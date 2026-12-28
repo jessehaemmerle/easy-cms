@@ -302,6 +302,16 @@ final class Content
             $e = $this->need($id);
             $old = $this->needText($id, $lang);
             $change = $this->changes->get($changeId);
+            if ($change && $change['kind'] === 'hand' && $change['entry_id'] === $id && $change['lang'] === $lang) {
+                $before = $this->state($id, $lang);
+                $doc = $change['after']['draft'];
+                if ($old['published'] === null) {
+                    $doc['slug'] = $this->freeSlug($e, $lang, $doc['slug']);
+                    $this->db->run('UPDATE texts SET slug = ? WHERE entry_id = ? AND lang = ?', [$doc['slug'], $id, $lang]);
+                }
+                $this->store($id, $lang, $doc, $old['published'], 1, $by);
+                return ['version' => $old['version'] + 1, 'change_id' => $this->changes->add('text', 'draft', $by, $before, $this->state($id, $lang), $id, $lang)];
+            }
             $doc = $change && $change['kind'] === 'text' && $change['entry_id'] === $id && $change['lang'] === $lang ? $change['after']['published'] : null;
             if (!$doc) {
                 throw new NotFound(t('Diese Version gibt es nicht.'));
@@ -377,7 +387,7 @@ final class Content
     {
         $this->db->tx(function () use ($changeId, $by) {
             $c = $this->changes->get($changeId);
-            if (!$c) {
+            if (!$c || $c['kind'] === 'hand') {
                 throw new NotFound(t('Diese Änderung gibt es nicht mehr.'));
             }
             if ($c['undone_at']) {
@@ -398,10 +408,28 @@ final class Content
         [$id, $lang] = [$c['entry_id'], $c['lang']];
         $e = $this->need($id, true);
         $now = $this->text($id, $lang) ? $this->state($id, $lang) : null;
-        if ($now === null || [$now['draft'], $now['published']] !== [$c['after']['draft'], $c['after']['published']]) {
+        if ($c['after'] === null && $now === null) {
+            // Eine gelöschte Sprachfassung kommt zurück.
+            [$draft, $published] = [$c['before']['draft'], $c['before']['published']];
+            $slug = $this->freeSlug($e, $lang, ($published ?? $draft)['slug']);
+            if ($published !== null) {
+                $published['slug'] = $slug;
+            }
+            $draft['slug'] = $slug;
+            $this->db->insert('texts', [
+                'entry_id' => $id, 'lang' => $lang, 'slug' => $slug, 'draft' => Util::json($draft), 'published' => $published === null ? null : Util::json($published),
+                'hand_draft' => (int) $c['before']['hand'], 'updated_at' => time(), 'updated_by' => $by->userId, 'updated_source' => $by->source,
+            ]);
+            $this->changes->add('text', 'undo', $by, null, $this->state($id, $lang), $id, $lang);
+            return;
+        }
+        if ($now === null || $c['after'] === null || [$now['draft'], $now['published']] !== [$c['after']['draft'], $c['after']['published']]) {
             throw new Conflict(t('Seit dieser Änderung wurde weitergearbeitet. Über „Versionen“ lässt sich ein älterer Stand zurückholen.'));
         }
         if ($c['before'] === null) {
+            if ($e['is_home'] && $lang === $this->settings->defaultLang()) {
+                throw new InvalidInput(t('Die Startseite muss online bleiben.'));
+            }
             if ((int) $this->db->val('SELECT COUNT(*) FROM texts WHERE entry_id = ?', [$id]) > 1) {
                 $this->db->run('DELETE FROM texts WHERE entry_id = ? AND lang = ?', [$id, $lang]);
                 $this->changes->add('text', 'undo', $by, $now, null, $id, $lang);
@@ -449,6 +477,9 @@ final class Content
     private function undoSettings(array $c, Actor $by): void
     {
         $by->requireAdmin();
+        if ($by->isClaude() && ($no = array_diff(array_keys($c['before']), Settings::CLAUDE))) {
+            throw new Forbidden(t('Diese Einstellung lässt sich nur von Hand ändern: %s', implode(', ', $no)));
+        }
         foreach ($c['after'] as $key => $v) {
             if ($this->settings->get($key) !== $v) {
                 throw new Conflict(t('Diese Einstellung wurde seither noch einmal geändert.'));
@@ -566,7 +597,6 @@ final class Content
     private function claimAddress(array $e, string $lang, string $slug): void
     {
         $old = $this->db->val('SELECT slug FROM texts WHERE entry_id = ? AND lang = ?', [$e['id'], $lang]);
-        $this->db->run('DELETE FROM redirects WHERE lang = ? AND type = ? AND slug = ?', [$lang, $e['type'], $slug]);
         if ($old !== $slug) {
             $this->db->run('INSERT OR REPLACE INTO redirects (lang, type, slug, entry_id) VALUES (?, ?, ?, ?)', [$lang, $e['type'], $old, $e['id']]);
             $this->db->run('UPDATE texts SET slug = ? WHERE entry_id = ? AND lang = ?', [$slug, $e['id'], $lang]);
@@ -593,6 +623,10 @@ final class Content
 
     private function store(int $id, string $lang, array $draft, ?array $published, int $hand, Actor $by): void
     {
+        $old = $this->needText($id, $lang);
+        if ($by->isClaude() && $old['hand_draft'] && $old['updated_source'] !== 'claude') {
+            $this->changes->keepDraft($id, $lang, $old['draft'], $old['updated_by']);
+        }
         $this->db->run('UPDATE texts SET draft = ?, published = ?, hand_draft = ?, version = version + 1, updated_at = ?, updated_by = ?, updated_source = ? WHERE entry_id = ? AND lang = ?',
             [Util::json($draft), $published === null ? null : Util::json($published), $hand, time(), $by->userId, $by->source, $id, $lang]);
     }

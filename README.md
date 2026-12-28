@@ -53,7 +53,11 @@ Die Sicherung enthält alle Inhalte, Bilder, Nachrichten und Benutzer. Zum Zurü
 
 ## Passwort vergessen
 
-„Passwort vergessen?“ auf der Anmeldeseite schickt einen Link. Kommt keine E-Mail an, lege per FTP die Datei `data/passwort-zuruecksetzen.txt` an, die nur deine E-Mail-Adresse enthält, und fordere den Link noch einmal an.
+„Passwort vergessen?“ auf der Anmeldeseite schickt einen Link. Kommt keine E-Mail an, lege per FTP die Datei `data/passwort-zuruecksetzen.txt` an. Hinein kommt nur der Code, den die Seite „Passwort vergessen?“ unter „Es kommt keine E-Mail an“ zeigt. Fordere den Link dann im selben Browser noch einmal an.
+
+## Hinter einem Proxy
+
+Läuft die Website hinter einem Proxy und sieht PHP nur dessen Adresse, trage sie in `data/config.php` ein, zum Beispiel `'proxies' => ['10.0.0.1'],`. Sonst teilen sich alle Besucher die Begrenzung für Anmeldeversuche und Nachrichten. Trage nur Proxys ein, die den Kopf `X-Forwarded-For` selbst setzen.
 
 ## Entwickeln
 

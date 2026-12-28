@@ -60,7 +60,7 @@ final class Tools
             'restore_from_trash' => ['title' => 'Restore from the trash', 'args' => ['id' => $id], 'required' => ['id'], 'description' => 'Brings a page or post back from the trash.'],
             'arrange_page' => ['title' => 'Move a page in the menu', 'args' => ['id' => $id, 'nav' => $str('Where the page is linked.', ['enum' => ['none', 'main', 'footer']]), 'parent_id' => ['type' => ['integer', 'null'], 'description' => 'Makes it a sub-page of this page; null for the top level.'],
                 'position' => $int('Position among pages with the same parent, 0 is first.')], 'required' => ['id'], 'description' => 'Changes menu, parent page or order.'],
-            'list_versions' => ['title' => 'List earlier versions', 'read' => true, 'args' => ['id' => $id, 'lang' => $lang], 'required' => ['id', 'lang'], 'description' => 'Every version that was once published, newest first.'],
+            'list_versions' => ['title' => 'List earlier versions', 'read' => true, 'args' => ['id' => $id, 'lang' => $lang], 'required' => ['id', 'lang'], 'description' => 'Every version that was once published, newest first. Entries with unpublished_draft are drafts a person wrote and Claude then replaced; restoring one brings it back as a draft, not online.'],
             'restore_version' => ['title' => 'Restore an earlier version', 'destructive' => true, 'args' => ['id' => $id, 'lang' => $lang, 'version_id' => $int('version_id from list_versions.')], 'required' => ['id', 'lang', 'version_id'], 'description' => 'Publishes an earlier version again. The current one stays in the history.'],
             'list_changes' => ['title' => 'List recent changes', 'read' => true, 'args' => ['only_claude' => $bool('Only changes made through Claude.')], 'description' => 'The latest changes on the site with their change_id, for undo_change.'],
             'undo_change' => ['title' => 'Undo a change', 'destructive' => true, 'args' => ['change_id' => $int('change_id from an earlier result or from list_changes.')], 'required' => ['change_id'], 'description' => 'Takes back exactly one change. Refused if the same content was edited again since.'],
@@ -241,7 +241,7 @@ final class Tools
     private function versions(int $id, string $lang): array
     {
         $this->text($id, $lang);
-        return ['versions' => array_map(static fn($v) => ['version_id' => $v['id'], 'title' => $v['doc']['title'], 'at' => date(DATE_ATOM, $v['created_at']), 'by' => $v['user_name'], 'through' => $v['source'] === 'claude' ? 'Claude' : 'admin area'], $this->app->content()->versions($id, $lang))];
+        return ['versions' => array_map(static fn($v) => ['version_id' => $v['id'], 'title' => $v['doc']['title'], 'at' => date(DATE_ATOM, $v['created_at']), 'by' => $v['user_name'], 'through' => $v['source'] === 'claude' ? 'Claude' : 'admin area'] + ($v['draft'] ? ['unpublished_draft' => true] : []), $this->app->content()->versions($id, $lang))];
     }
 
     private function change(array $c): array

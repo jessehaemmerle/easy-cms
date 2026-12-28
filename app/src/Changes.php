@@ -30,6 +30,18 @@ final class Changes
         return $id;
     }
 
+    /**
+     * Hebt einen von Hand geschriebenen Entwurf auf, bevor Claude ihn ersetzt. Keine Änderung,
+     * sondern eine Sicherung: Sie steht unter „Versionen“ und wird nie von Claude verdrängt.
+     */
+    public function keepDraft(int $entry, string $lang, array $doc, ?int $user): void
+    {
+        $this->db->insert('changes', ['kind' => 'hand', 'action' => 'keep', 'entry_id' => $entry, 'lang' => $lang,
+            'after' => Util::json(['draft' => $doc]), 'user_id' => $user, 'source' => 'hand', 'created_at' => time()]);
+        $same = "kind = 'hand' AND entry_id = ? AND lang = ?";
+        $this->db->run("DELETE FROM changes WHERE $same AND id NOT IN (SELECT id FROM changes WHERE $same ORDER BY id DESC LIMIT " . self::KEEP . ')', [$entry, $lang, $entry, $lang]);
+    }
+
     /** @return array<string,mixed>|null */
     public function get(int $id): ?array
     {
@@ -40,21 +52,22 @@ final class Changes
     /** @return list<array<string,mixed>> neueste zuerst */
     public function all(?string $source = null, int $limit = 100, ?int $user = null): array
     {
-        $rows = $this->db->all('SELECT c.*, u.name AS user_name FROM changes c LEFT JOIN users u ON u.id = c.user_id
-            WHERE (? IS NULL OR c.source = ?) AND (? IS NULL OR c.user_id = ?) ORDER BY c.id DESC LIMIT ' . max(1, min(500, $limit)), [$source, $source, $user, $user]);
+        $rows = $this->db->all("SELECT c.*, u.name AS user_name FROM changes c LEFT JOIN users u ON u.id = c.user_id
+            WHERE c.kind <> 'hand' AND (? IS NULL OR c.source = ?) AND (? IS NULL OR c.user_id = ?) ORDER BY c.id DESC LIMIT " . max(1, min(500, $limit)), [$source, $source, $user, $user]);
         return array_map(self::decode(...), $rows);
     }
 
-    /** Jede Fassung, die einmal öffentlich war, neueste zuerst. @return list<array<string,mixed>> */
+    /** Jede Fassung, die einmal öffentlich war, und gesicherte Entwürfe, neueste zuerst. @return list<array<string,mixed>> */
     public function versions(int $entry, string $lang): array
     {
         $rows = $this->db->all("SELECT c.*, u.name AS user_name FROM changes c LEFT JOIN users u ON u.id = c.user_id
-            WHERE c.kind = 'text' AND c.entry_id = ? AND c.lang = ? ORDER BY c.id DESC", [$entry, $lang]);
+            WHERE c.kind IN ('text', 'hand') AND c.entry_id = ? AND c.lang = ? ORDER BY c.id DESC", [$entry, $lang]);
         $out = [];
         foreach (array_map(self::decode(...), $rows) as $c) {
-            $now = $c['after']['published'] ?? null;
+            $draft = $c['kind'] === 'hand';
+            $now = $c['after'][$draft ? 'draft' : 'published'] ?? null;
             if ($now !== null && $now !== ($c['before']['published'] ?? null)) {
-                $out[] = ['id' => $c['id'], 'doc' => $now, 'action' => $c['action'], 'source' => $c['source'], 'user_name' => $c['user_name'], 'created_at' => $c['created_at']];
+                $out[] = ['id' => $c['id'], 'doc' => $now, 'draft' => $draft, 'action' => $c['action'], 'source' => $c['source'], 'user_name' => $c['user_name'], 'created_at' => $c['created_at']];
             }
         }
         return $out;

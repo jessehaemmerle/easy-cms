@@ -31,7 +31,7 @@ final class Site
         if ($parts && in_array($parts[0], $settings->langs(), true)) {
             $l = array_shift($parts);
             if ($l === $lang) {
-                return Response::redirect($this->app->url('/' . implode('/', $parts)), 301);
+                return Response::redirect($this->app->url('/' . ltrim(implode('/', array_map('rawurlencode', $parts)), '/')), 301);
             }
             if ($parts === []) {
                 return Response::redirect($this->app->url("/$l/"), 301);

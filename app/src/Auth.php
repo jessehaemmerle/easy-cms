@@ -58,7 +58,11 @@ final class Auth
     /** Einmalige Meldung für die nächste Seite. */
     public function flash(string $text, string $kind = 'ok'): void
     {
-        $this->app->db()->run('UPDATE sessions SET flash = ? WHERE hash = ?', [Util::json([$kind, $text]), $this->session['hash'] ?? '']);
+        if ($this->session) {
+            // Auch im Speicher, damit die Meldung schon auf dieser Seite erscheinen kann.
+            $this->session['flash'] = Util::json([$kind, $text]);
+            $this->app->db()->run('UPDATE sessions SET flash = ? WHERE hash = ?', [$this->session['flash'], $this->session['hash']]);
+        }
     }
 
     /** @return array{0:string,1:string}|null */

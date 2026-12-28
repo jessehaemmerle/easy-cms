@@ -177,4 +177,12 @@ final class AcceptanceTest extends CmsTestCase
             self::assertNotNull($c->text($id, 'de'));
         }
     }
+
+    public function testPasswordChangeIsConfirmedRightAway(): void
+    {
+        $this->login();
+        $this->req('POST', '/admin/profile/password', ['current' => 'korrekt-pferd-batterie', 'password' => 'ein-ganz-neues-passwort', '_csrf' => $this->csrf()]);
+        self::assertStringContainsString('Dein neues Passwort gilt ab sofort.', $this->req('GET', '/admin/profile?changed=1')->body);
+        self::assertStringNotContainsString('Dein neues Passwort gilt ab sofort.', $this->req('GET', '/admin/pages')->body);
+    }
 }

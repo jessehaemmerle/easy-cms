@@ -213,6 +213,30 @@ function png(w, h2, [r, g, b]) {
     await visitor.getByText('Unser Roggenbrot ruht 24 Stunden.').waitFor();
   });
 
+  await step('Passwort vergessen: Code per FTP, neues Passwort', async () => {
+    const data = process.env.DATA || (server && path.join(dir, 'data'));
+    if (!data) { console.log('     übersprungen: DATA nennt keinen Datenordner'); return; }
+    const c = await browser.newContext({ locale: 'de-DE' });
+    const p = await c.newPage();
+    p.setDefaultTimeout(5000);
+    watch(p);
+    await p.goto(base + '/admin/forgot');
+    await p.locator('summary').click();
+    fs.writeFileSync(path.join(data, 'passwort-zuruecksetzen.txt'), await p.locator('code').innerText());
+    await p.getByLabel('E-Mail-Adresse').fill(admin);
+    await p.getByRole('button', { name: 'Link anfordern' }).click();
+    await p.locator('input[type=password]').fill('brot und butter 7');
+    await p.getByRole('button', { name: 'Passwort speichern' }).click();
+    await p.waitForURL(/\/admin\/login/);
+    await c.close();
+    // Ein neues Passwort beendet alle Anmeldungen.
+    await page.goto(base + '/admin/login');
+    await page.getByLabel('E-Mail-Adresse').fill(admin);
+    await page.locator('input[type=password]').fill('brot und butter 7');
+    await page.keyboard.press('Enter');
+    await page.locator('.rail').waitFor();
+  });
+
   await step('Zweite Sprache', async () => {
     await page.goto(base + '/admin/settings');
     await page.getByLabel('English').check();

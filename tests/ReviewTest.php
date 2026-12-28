@@ -50,10 +50,11 @@ final class ReviewTest extends CmsTestCase
         self::assertNull($this->app->auth()->resetUser('tok'));
     }
 
-    public function testResetPageSendsNoReferrer(): void
+    public function testResetPageKeepsItsAddressToItself(): void
     {
         $this->app->db()->insert('password_resets', ['hash' => Util::hash('tok'), 'user_id' => 1, 'expires_at' => time() + 3600]);
-        self::assertSame('no-referrer', $this->req('GET', '/admin/reset?token=tok')->headers['Referrer-Policy']);
+        // Nicht „no-referrer“: Damit schickt der Browser „Origin: null“, und das Formular käme nicht durch.
+        self::assertSame('same-origin', $this->req('GET', '/admin/reset?token=tok')->headers['Referrer-Policy']);
     }
 
     // ---- Anmeldung --------------------------------------------------------------------------

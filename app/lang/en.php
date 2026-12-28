@@ -257,6 +257,8 @@ return [
     'Dieser Entwurf ist zurück. Online geht er erst, wenn du ihn veröffentlichst.' => 'This draft is back. It goes online only when you publish it.',
     'Hier liegt ein unveröffentlichter Entwurf, an dem ein Mensch gearbeitet hat. Erst nachfragen, ob diese Version ihn ersetzen soll.' => 'There is an unpublished draft here that a person worked on. First ask whether this version should replace it.',
     'Dieses Ziel gibt es nicht mehr' => 'This target no longer exists',
+    'Diese Seite hat inzwischen eigene Unterseiten und kann nicht wieder selbst eine werden.' => 'This page now has subpages of its own and cannot become a subpage again.',
+    'Im Unterordner findet Claude die Anmeldung vielleicht nicht. Klappt das Verbinden nicht, richte für die Website eine eigene Subdomain ein.' => 'In a subfolder, Claude may not find the sign-in. If connecting fails, set up a separate subdomain for the website.',
     'Entwurf, von Claude ersetzt' => 'Draft, replaced by Claude',
     'Diesen Entwurf zurückholen' => 'Bring back this draft',
     'Es gibt einen unveröffentlichten Entwurf. Er wird durch diesen ersetzt.' => 'There is an unpublished draft. It will be replaced by this one.',

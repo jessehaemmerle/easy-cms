@@ -154,11 +154,16 @@ final class Content
         return ['what' => $what, 'title' => $title, 'undoable' => $c['undone_at'] === null && $c['kind'] . '.' . $c['action'] !== 'media.import'];
     }
 
-    /** Titel in der Standardsprache, sonst in der ersten vorhandenen. */
-    public function title(int $id): string
+    /** @return array<string,mixed>|null Fassung in der Standardsprache, sonst in der ersten vorhandenen, auch einer entfernten */
+    public function anyText(int $id): ?array
     {
         $r = $this->db->one('SELECT * FROM texts WHERE entry_id = ? ORDER BY lang = ? DESC, lang LIMIT 1', [$id, $this->settings->defaultLang()]);
-        return $r ? self::decode($r)['draft']['title'] : '';
+        return $r ? self::decode($r) : null;
+    }
+
+    public function title(int $id): string
+    {
+        return $this->anyText($id)['draft']['title'] ?? '';
     }
 
     // ---- Schreiben --------------------------------------------------------------------------
@@ -484,6 +489,9 @@ final class Content
                 $this->freeAddresses($this->entry((int) $id));
             }
         }
+        if ($this->db->val('SELECT 1 FROM entries e JOIN entries p ON p.id = e.parent_id WHERE p.parent_id IS NOT NULL')) {
+            throw new Conflict(t('Diese Seite hat inzwischen eigene Unterseiten und kann nicht wieder selbst eine werden.'));
+        }
         $this->changes->add('places', 'undo', $by, $now, $c['before'], $c['entry_id']);
     }
 
@@ -551,7 +559,8 @@ final class Content
             'blocks' => Blocks::normalize($doc['blocks'] ?? []),
         ];
         if ($e['type'] === 'post') {
-            $date = ($doc['date'] ?? '') ?: ($old['draft']['date'] ?? $this->dateOf($e['id']) ?? date('Y-m-d'));
+            // Eine Übersetzung bekommt das Datum des Beitrags.
+            $date = ($doc['date'] ?? '') ?: ($old['draft']['date'] ?? $this->anyText($e['id'])['draft']['date'] ?? date('Y-m-d'));
             if (!preg_match('/^(\d{4})-(\d\d)-(\d\d)$/', $date, $m) || !checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
                 throw new InvalidInput(t('Das Datum muss so aussehen: 2026-12-31.'));
             }
@@ -566,13 +575,6 @@ final class Content
             }
         }
         return $out;
-    }
-
-    /** Datum aus einer vorhandenen Sprachfassung, damit eine Übersetzung nicht als neuer Beitrag erscheint. */
-    private function dateOf(int $id): ?string
-    {
-        $r = $this->db->one('SELECT * FROM texts WHERE entry_id = ? ORDER BY lang = ? DESC, lang LIMIT 1', [$id, $this->settings->defaultLang()]);
-        return $r ? self::decode($r)['draft']['date'] ?? null : null;
     }
 
     private function slugFor(array $e, string $lang, string $wanted, string $title, ?array $old): string

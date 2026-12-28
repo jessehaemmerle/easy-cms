@@ -169,7 +169,7 @@ final class Admin
             return $this->app->auth()->offerReset($this->req, fn(string $code) => $this->outside('forgot', ['code' => $code, 'sent' => false, 'email' => '', 'error' => t('Dieser Link ist abgelaufen oder wurde schon benutzt. Fordere einen neuen an.')], 422));
         }
         if ($this->req->method !== 'POST') {
-            return $this->outside('reset', ['token' => $token])->with('Referrer-Policy', 'no-referrer');
+            return $this->outside('reset', ['token' => $token])->with('Referrer-Policy', 'same-origin');
         }
         try {
             $this->app->users()->setPassword($id, $this->req->str('password'));
@@ -250,7 +250,7 @@ final class Admin
         [$id, $lang] = [$this->id(), $this->lang()];
         return $this->guard("/edit?id=$id", function () use ($id, $lang) {
             $c = $this->app->content();
-            $from = $c->text($id, $this->app->settings()->defaultLang()) ?? $c->text($id, $this->req->str('from')) ?? throw new NotFound(t('Diese Seite gibt es nicht.'));
+            $from = $c->text($id, $this->app->settings()->defaultLang()) ?? $c->text($id, $this->req->str('from')) ?? $c->anyText($id) ?? throw new NotFound(t('Diese Seite gibt es nicht.'));
             $c->translate($id, $lang, array_diff_key($from['draft'], ['slug' => 1]), $this->by);
             return $this->to("/edit?id=$id&lang=$lang", t('Kopie angelegt. Jetzt die Texte übersetzen und veröffentlichen.'));
         });

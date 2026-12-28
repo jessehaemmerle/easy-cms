@@ -195,4 +195,16 @@ final class McpTest extends CmsTestCase
         $all = json_encode([$this->call('get_site_overview'), $this->call('get_page', ['id' => 1, 'lang' => 'de']), json_decode($this->rpc(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'])->body)]);
         self::assertStringNotContainsString('Geheim', $all);
     }
+
+    public function testRestoredHumanDraftIsNotReportedAsPublished(): void
+    {
+        $c = $this->app->content();
+        $p = $c->create('page', 'de', $this->doc('Alt'), $this->admin, [], true);
+        $v = $c->saveDraft($p['id'], 'de', $this->doc('Von Hand'), $p['version'], $this->admin);
+        $c->edit($p['id'], 'de', $this->doc('Claude'), $v, $this->claude, false);
+        $keep = $this->call('list_versions', ['id' => $p['id'], 'lang' => 'de'])['versions'][0];
+        self::assertTrue($keep['unpublished_draft']);
+        $r = $this->call('restore_version', ['id' => $p['id'], 'lang' => 'de', 'version_id' => $keep['version_id'], 'include_unfinished_draft' => true]);
+        self::assertSame([false, 'changed'], [$r['published'], $r['status']]);
+    }
 }

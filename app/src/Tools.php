@@ -336,7 +336,7 @@ final class Tools
         $c = $this->app->content();
         $t = $c->text($id, $lang);
         $live = $t['published'] !== null;
-        return ['id' => $id, 'lang' => $lang, 'version' => $t['version'], 'change_id' => $r['change_id'], 'published' => $r['published'] ?? $live, 'status' => Content::status($t),
+        return ['id' => $id, 'lang' => $lang, 'version' => $t['version'], 'change_id' => $r['change_id'], 'published' => $r['published'] ?? ($live && Content::status($t) === 'live'), 'status' => Content::status($t),
             'url' => $live ? $this->app->absolute($c->path($id, $lang)) : null, 'edit_url' => $this->app->absolute("/admin/edit?id=$id&lang=$lang")];
     }
 

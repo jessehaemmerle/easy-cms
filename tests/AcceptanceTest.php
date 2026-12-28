@@ -145,4 +145,36 @@ final class AcceptanceTest extends CmsTestCase
         self::assertStringNotContainsString("id={$p['id']}&amp;lang=en", $this->req('GET', '/admin/pages')->body);
         self::assertLessThan(400, $this->req('GET', "/admin/edit?id={$p['id']}&lang=de")->status);
     }
+
+    public function testUndoRefusesThirdMenuLevel(): void
+    {
+        $c = $this->app->content();
+        $p = $c->create('page', 'de', $this->doc('Eltern'), $this->admin, ['nav' => 'main'], true)['id'];
+        $k = $c->create('page', 'de', $this->doc('Kind'), $this->admin, ['nav' => 'main', 'parent_id' => $p], true)['id'];
+        $g = $c->create('page', 'de', $this->doc('Enkel'), $this->admin, ['nav' => 'main'], true)['id'];
+        $move = $c->arrange($k, ['parent_id' => null], $this->claude)['change_id'];
+        $c->arrange($g, ['parent_id' => $k], $this->claude);
+        try {
+            $c->undo($move, $this->admin);
+            self::fail('Mehr als zwei Ebenen gibt es im Menü nicht');
+        } catch (Conflict) {
+        }
+        self::assertSame([null, $k], $this->parents([$k, $g]));
+    }
+
+    public function testTextsOfRemovedLanguageCanBeReused(): void
+    {
+        $this->langs();
+        $c = $this->app->content();
+        $page = $c->create('page', 'en', $this->doc('Only English'), $this->admin, [], true)['id'];
+        $post = $c->create('post', 'en', $this->doc('English post'), $this->admin, [], true)['id'];
+        $this->app->settings()->update(['langs' => ['de']], $this->admin);
+        $this->login();
+        self::assertStringContainsString("id=$post&amp;lang=de", $this->req('GET', '/admin/posts')->body);
+        foreach ([$page, $post] as $id) {
+            self::assertSame(1, preg_match('/name="from" value="([^"]*)"/', $this->req('GET', "/admin/edit?id=$id&lang=de")->body, $m));
+            $this->req('POST', '/admin/translate', ['id' => $id, 'lang' => 'de', 'from' => $m[1], '_csrf' => $this->csrf()]);
+            self::assertNotNull($c->text($id, 'de'));
+        }
+    }
 }

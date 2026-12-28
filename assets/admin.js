@@ -216,6 +216,9 @@ document.querySelectorAll('[data-upload]').forEach((form) => form.addEventListen
   state.textContent = failed.join(' ');
 }));
 
+// Wer sich in einem anderen Tab neu angemeldet hat, kann hier ohne Neuladen weitermachen.
+if (document.body.dataset.user) document.addEventListener('visibilitychange', () => { if (!document.hidden) Cms.renew(); });
+
 // Selbsttest für die Verbindung mit Claude
 document.querySelectorAll('[data-selftest]').forEach((b) => b.addEventListener('click', async () => {
   const base = b.dataset.selftest;
@@ -233,6 +236,11 @@ document.querySelectorAll('[data-selftest]').forEach((b) => b.addEventListener('
     const auth = await fetch(`${base}/.well-known/oauth-authorization-server`).then((r) => r.json()).catch(() => null);
     const found = meta?.resource === `${base}/mcp` && auth?.issuer === base;
     say(found, found ? T('Claude findet die Anmeldung.') : T('Dein Webspace gibt Adressen mit „/.well-known/“ nicht an Easy CMS weiter. Frag den Support deines Webhosters danach.'));
+    const folder = url.pathname.replace(/\/$/, '');
+    if (folder) {
+      const atRoot = await fetch(`${url.origin}/.well-known/oauth-authorization-server${folder}`).then((r) => r.json()).catch(() => null);
+      if (atRoot?.issuer !== base) say(false, T('Im Unterordner findet Claude die Anmeldung vielleicht nicht. Klappt das Verbinden nicht, richte für die Website eine eigene Subdomain ein.'));
+    }
     const res = await fetch(`${base}/mcp`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer selbsttest' }, body: '{}', credentials: 'omit' });
     const head = res.headers.get('WWW-Authenticate') || '';
     say(res.status === 401 && head !== '', res.status === 401 && head !== '' ? T('Die Schnittstelle für Claude antwortet.') : T('Die Schnittstelle für Claude antwortet nicht wie erwartet (%s).', res.status));

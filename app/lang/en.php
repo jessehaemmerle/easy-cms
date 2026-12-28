@@ -255,6 +255,8 @@ return [
     'Oder lege per FTP im Ordner „data“ eine Textdatei mit dem Namen %s an. Hinein kommt nur dieser Code:' => 'Or use FTP to create a text file named %s in the folder “data”. Put only this code in it:',
     'Das Passwort enthält ein unzulässiges Zeichen.' => 'The password contains a character that is not allowed.',
     'Dieser Entwurf ist zurück. Online geht er erst, wenn du ihn veröffentlichst.' => 'This draft is back. It goes online only when you publish it.',
+    'Hier liegt ein unveröffentlichter Entwurf, an dem ein Mensch gearbeitet hat. Erst nachfragen, ob diese Version ihn ersetzen soll.' => 'There is an unpublished draft here that a person worked on. First ask whether this version should replace it.',
+    'Dieses Ziel gibt es nicht mehr' => 'This target no longer exists',
     'Entwurf, von Claude ersetzt' => 'Draft, replaced by Claude',
     'Diesen Entwurf zurückholen' => 'Bring back this draft',
     'Es gibt einen unveröffentlichten Entwurf. Er wird durch diesen ersetzt.' => 'There is an unpublished draft. It will be replaced by this one.',

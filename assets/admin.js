@@ -22,7 +22,7 @@ const Cms = {
   csrf: document.body.dataset.csrf || '',
 
   /** Anfrage an den eigenen Server; Fehler kommen als Error mit .status und .data. */
-  async send(url, body) {
+  async send(url, body, again = true) {
     const form = body instanceof FormData;
     let res;
     try {
@@ -32,9 +32,19 @@ const Cms = {
     } catch {
       throw Object.assign(new Error(T('Keine Verbindung zum Server.')), { status: 0, data: {} });
     }
+    if (res.status === 403 && again && await Cms.renew()) return Cms.send(url, body, false);
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw Object.assign(new Error(data.error || T('Der Server meldet einen Fehler (%s).', res.status)), { status: res.status, data });
     return data;
+  },
+
+  /** Nach neuer Anmeldung in einem anderen Tab das Prüfzeichen holen, aber nur für denselben Benutzer. */
+  async renew() {
+    const now = await fetch(`${location.pathname.replace(/\/admin(\/.*)?$/, '')}/admin/api/session`, { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    if (!now || String(now.user) !== document.body.dataset.user || now.csrf === Cms.csrf) return false;
+    Cms.csrf = now.csrf;
+    document.querySelectorAll('input[name="_csrf"]').forEach((x) => { x.value = now.csrf; });
+    return true;
   },
 
   dialog(title, content, small = false) {

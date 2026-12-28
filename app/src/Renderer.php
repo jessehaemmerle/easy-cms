@@ -190,7 +190,7 @@ final class Renderer
         $link = $privacy ? $this->target((int) $privacy) : null;
         return $out . ($error !== '' ? '<p class="notice error" role="alert">' . e($error) . '</p>' : '')
             . '<form method="post" action="' . e($this->app->url('/contact-send')) . '"><input type="hidden" name="page" value="' . (int) ($this->extra['entry'] ?? 0) . '"><input type="hidden" name="lang" value="' . e($this->lang) . '">'
-            . '<input type="hidden" name="ts" value="' . e($this->app->contact()->stamp()) . '"><label class="hp" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>'
+            . '<input type="hidden" name="ts" value="' . e($this->app->contact()->stamp($error !== '' ? time() - 5 : null)) . '"><label class="hp" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>'
             . $field('name', $s('name'), 'required maxlength="120" autocomplete="name"') . $field('email', $s('email'), 'type="email" required maxlength="254" autocomplete="email"')
             . ($b['phone'] ? $field('phone', $s('phone'), 'type="tel" maxlength="60" autocomplete="tel"') : '')
             . '<label>' . $s('message') . '<textarea name="message" rows="6" required maxlength="8000">' . e($form['message']) . '</textarea></label>'
@@ -239,10 +239,16 @@ final class Renderer
     {
         $out = '';
         foreach ($posts as $p) {
-            $text = $p['doc']['description'] ?: Util::plain($p['doc']['blocks'][0]['text'] ?? '', 180);
+            $text = self::teaser($p['doc']);
             $out .= '<li>' . $this->img($p['doc']['image'], '(min-width: 60rem) 22rem, 100vw') . '<time datetime="' . e($p['doc']['date']) . '">' . e($this->date($p['doc']['date'])) . "</time><$h><a href=\"" . e($this->app->url($p['path'])) . '">' . e($p['doc']['title']) . "</a></$h>" . $this->para($text) . '</li>';
         }
         return "<ul class=\"posts\">$out</ul>";
+    }
+
+    /** Kurzbeschreibung, sonst der Anfang des Textes. */
+    private static function teaser(array $doc): string
+    {
+        return $doc['description'] ?: Util::plain($doc['blocks'][0]['text'] ?? '', 180);
     }
 
     public function news(string $lang, int $page): Response
@@ -257,8 +263,17 @@ final class Renderer
         $nav = ($page > 1 ? '<a rel="prev" href="' . e($url . ($page > 2 ? '?page=' . ($page - 1) : '')) . '">' . e(I18n::site($lang, 'newer')) . '</a>' : '')
             . ($page < $pages ? '<a rel="next" href="' . e("$url?page=" . ($page + 1)) . '">' . e(I18n::site($lang, 'older')) . '</a>' : '');
         $title = $this->newsTitle();
+        $alternates = [];
+        foreach ($this->app->settings()->langs() as $l) {
+            foreach ($this->app->content()->list('post') as $e) {
+                if (($e['texts'][$l]['published'] ?? null) !== null) {
+                    $alternates[$l] = ($l === $this->app->settings()->defaultLang() ? '' : "/$l") . '/news';
+                    break;
+                }
+            }
+        }
         return $this->layout([
-            'title' => $title, 'path' => $this->newsPath(), 'alternates' => [],
+            'title' => $title, 'path' => $this->newsPath(), 'alternates' => $page === 1 ? $alternates : [],
             'main' => '<header class="page-head"><h1>' . e($title) . '</h1></header><section class="block block-news">'
                 . ($posts ? $this->postList(array_slice($posts, ($page - 1) * 10, 10), 'h2') : '<p>' . e(I18n::site($lang, 'no_news')) . '</p>') . ($nav !== '' ? "<nav class=\"pager\">$nav</nav>" : '') . '</section>',
         ]);
@@ -277,7 +292,7 @@ final class Renderer
         $items = '';
         foreach (array_slice($this->posts(), 0, 30) as $p) {
             $url = $x($this->app->absolute($p['path']));
-            $items .= '<item><title>' . $x($p['doc']['title']) . "</title><link>$url</link><guid>$url</guid><pubDate>" . date(DATE_RSS, (int) strtotime($p['doc']['date'])) . '</pubDate><description>' . $x($p['doc']['description']) . '</description></item>';
+            $items .= '<item><title>' . $x($p['doc']['title']) . "</title><link>$url</link><guid>$url</guid><pubDate>" . date(DATE_RSS, (int) strtotime($p['doc']['date'])) . '</pubDate><description>' . $x(self::teaser($p['doc'])) . '</description></item>';
         }
         $s = $this->app->settings();
         return new Response('<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>' . $x($s->text('site_name', $lang)) . '</title><link>' . $x($this->app->absolute($this->newsPath())) . '</link><description>' . $x($s->text('tagline', $lang)) . "</description><language>$lang</language>$items</channel></rss>", 200, 'application/rss+xml; charset=utf-8');
@@ -435,15 +450,17 @@ final class Renderer
             'app' => $this->app, 'lang' => $this->lang, 'nonce' => $nonce, 'css' => Theme::css($design['style'], $design['accent']), 'design' => $design,
             'site_name' => $s->text('site_name', $this->lang), 'tagline' => $s->text('tagline', $this->lang), 'footer' => $s->text('footer', $this->lang),
             'logo' => $design['logo'] ? $this->img($design['logo'], '14rem', false) : '', 'nav' => $main, 'footer_nav' => $this->nav('footer', $v['entry'] ?? 0),
-            'langs' => count($langs) > 1 ? $langs : [], 'home' => $this->app->url($this->prefix() . '/'), 'preview' => $this->preview,
+            'langs' => count($langs) > 1 ? $langs : [], 'home' => $this->app->url(($this->app->content()->text($home, $this->lang)['published'] ?? null) !== null ? $this->prefix() . '/' : '/'), 'preview' => $this->preview,
             'description' => '', 'og_image' => null, 'is_home' => false, 'path' => null, 'alternates' => [], 'has_news' => $this->posts() !== [], 'feed' => $this->app->url($this->newsPath() . '/feed.xml'),
         ]);
         return (new Response($html, $status))->with('Content-Security-Policy', "default-src 'self'; img-src 'self' data:; style-src 'self' 'nonce-$nonce'; script-src 'self'; frame-src https://www.youtube-nocookie.com https://player.vimeo.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'");
     }
 
-    public function error(int $status): Response
+    /** Fehlerseite in der Sprache, die am Anfang der Adresse steht. */
+    public function error(int $status, string $path = ''): Response
     {
-        $this->begin($this->app->settings()->defaultLang());
+        $lang = explode('/', $path)[1] ?? '';
+        $this->begin(in_array($lang, $this->app->settings()->langs(), true) ? $lang : $this->app->settings()->defaultLang());
         $k = $status === 404 ? '404' : 'error';
         $s = fn(string $x) => e(I18n::site($this->lang, $x));
         return $this->layout(['title' => I18n::site($this->lang, "{$k}_title"), 'main' => '<header class="page-head"><h1>' . $s("{$k}_title") . '</h1><p>' . $s("{$k}_text") . '</p><p><a class="button" href="' . e($this->app->url('/')) . '">' . $s('home') . '</a></p></header>'], $status);

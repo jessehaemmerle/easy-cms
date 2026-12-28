@@ -13,7 +13,7 @@ $tops = array_filter($entries, static fn($e) => $e['parent_id'] === null && !$e[
 <?php if (!$in): ?><p class="muted"><?= e(t('Hier ist noch keine Seite.')) ?></p><?php else: ?>
 <ul class="rows entries"><?php foreach ($in as $e): $title = $name($e); $child = $e['parent_id'] !== null; $hasKids = in_array($e['id'], array_column($entries, 'parent_id'), true); ?>
   <li class="<?= $child ? 'is-child' : '' ?>">
-    <div class="entry-main"><a class="entry-title" href="<?= e($app->url("/admin/edit?id={$e['id']}&lang=" . (isset($e['texts'][$def]) ? $def : key($e['texts'])))) ?>"><?= e($title) ?></a>
+    <div class="entry-main"><a class="entry-title" href="<?= e($app->url("/admin/edit?id={$e['id']}&lang=" . (array_values(array_intersect($langs, array_keys($e['texts'])))[0] ?? $def))) ?>"><?= e($title) ?></a>
     <?php if ($e['is_home']): ?><span class="tag"><?= e(t('Startseite')) ?></span><?php endif ?>
     <span class="entry-langs"><?php foreach ($langs as $l): $st = Content::status($e['texts'][$l] ?? null); if (count($langs) > 1): ?><a href="<?= e($app->url("/admin/edit?id={$e['id']}&lang=$l")) ?>"><?= e(I18n::SITE_LANGS[$l]) ?></a> <?php endif ?><?= Ui::status($st) ?> <?php endforeach ?></span></div>
     <div class="entry-actions">

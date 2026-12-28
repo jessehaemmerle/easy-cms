@@ -130,7 +130,7 @@ final class App
             return Response::json(['error' => $message], $status);
         }
         if ($this->installed() && !str_starts_with($req->path, '/admin') && !str_starts_with($req->path, '/oauth')) {
-            return $this->renderer()->error($status);
+            return $this->renderer()->error($status, $req->path);
         }
         return View::response('message', ['title' => $status === 404 ? t('Nicht gefunden') : t('Das hat nicht geklappt'), 'text' => $message, 'app' => $this], $status);
     }

@@ -296,11 +296,14 @@ final class Content
     }
 
     /** @return array{version:int,change_id:int} */
-    public function restore(int $id, string $lang, int $changeId, Actor $by): array
+    public function restore(int $id, string $lang, int $changeId, Actor $by, bool $includeHandDraft = false): array
     {
-        return $this->db->tx(function () use ($id, $lang, $changeId, $by) {
+        return $this->db->tx(function () use ($id, $lang, $changeId, $by, $includeHandDraft) {
             $e = $this->need($id);
             $old = $this->needText($id, $lang);
+            if ($by->isClaude() && $old['hand_draft'] && !$includeHandDraft) {
+                throw new Conflict(t('Hier liegt ein unveröffentlichter Entwurf, an dem ein Mensch gearbeitet hat. Erst nachfragen, ob diese Version ihn ersetzen soll.'));
+            }
             $change = $this->changes->get($changeId);
             if ($change && $change['kind'] === 'hand' && $change['entry_id'] === $id && $change['lang'] === $lang) {
                 $before = $this->state($id, $lang);
@@ -440,8 +443,11 @@ final class Content
         }
         $published = $c['before']['published'];
         $draft = $c['before']['draft'];
-        if ($draft === $c['after']['draft'] && $published !== null && $c['action'] === 'publish') {
-            $draft = $published;
+        $hand = (int) $c['before']['hand'];
+        // Wer seine eigene Veröffentlichung zurücknimmt, will den alten Stand auch im Editor sehen.
+        // Hat Claude einen Entwurf von Hand veröffentlicht, wird daraus wieder ein Entwurf.
+        if ($draft === $c['after']['draft'] && $published !== null && $c['action'] === 'publish' && !($c['source'] === 'claude' && $hand)) {
+            [$draft, $hand] = [$published, 0];
         }
         if ($published !== null) {
             $published['slug'] = $this->freeSlug($e, $lang, $published['slug']);
@@ -449,7 +455,7 @@ final class Content
         } elseif ($e['is_home'] && $lang === $this->settings->defaultLang()) {
             throw new InvalidInput(t('Die Startseite muss online bleiben.'));
         }
-        $this->store($id, $lang, $draft, $published, (int) $c['before']['hand'], $by);
+        $this->store($id, $lang, $draft, $published, $hand, $by);
         $this->changes->add('text', 'undo', $by, $now, $this->state($id, $lang), $id, $lang);
     }
 
@@ -463,8 +469,12 @@ final class Content
             throw new Conflict(t('Seit dieser Änderung wurde die Anordnung noch einmal geändert.'));
         }
         foreach ($c['before'] as $id => $p) {
-            if ($p['parent_id'] !== null && ($this->entry($p['parent_id'])['trashed_at'] ?? 1) !== null) {
-                $p['parent_id'] = null;
+            if ($p['parent_id'] !== null) {
+                // Die Elternseite kann inzwischen fehlen oder im Papierkorb liegen, außer sie kommt gerade mit zurück.
+                $parent = $c['before'][$p['parent_id']] ?? $this->entry($p['parent_id']);
+                if (!$parent || $parent['trashed_at'] !== null) {
+                    $p['parent_id'] = null;
+                }
             }
             $this->db->run('UPDATE entries SET nav = ?, parent_id = ?, sort = ?, trashed_at = ? WHERE id = ?', [$p['nav'], $p['parent_id'], $p['sort'], $p['trashed_at'], $id]);
             if ($now[$id]['trashed_at'] !== null && $p['trashed_at'] === null) {
@@ -538,7 +548,7 @@ final class Content
             'blocks' => Blocks::normalize($doc['blocks'] ?? []),
         ];
         if ($e['type'] === 'post') {
-            $date = ($doc['date'] ?? '') ?: ($old['draft']['date'] ?? date('Y-m-d'));
+            $date = ($doc['date'] ?? '') ?: ($old['draft']['date'] ?? $this->dateOf($e['id']) ?? date('Y-m-d'));
             if (!preg_match('/^(\d{4})-(\d\d)-(\d\d)$/', $date, $m) || !checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
                 throw new InvalidInput(t('Das Datum muss so aussehen: 2026-12-31.'));
             }
@@ -553,6 +563,13 @@ final class Content
             }
         }
         return $out;
+    }
+
+    /** Datum aus einer vorhandenen Sprachfassung, damit eine Übersetzung nicht als neuer Beitrag erscheint. */
+    private function dateOf(int $id): ?string
+    {
+        $r = $this->db->one('SELECT * FROM texts WHERE entry_id = ? ORDER BY lang = ? DESC, lang LIMIT 1', [$id, $this->settings->defaultLang()]);
+        return $r ? self::decode($r)['draft']['date'] ?? null : null;
     }
 
     private function slugFor(array $e, string $lang, string $wanted, string $title, ?array $old): string

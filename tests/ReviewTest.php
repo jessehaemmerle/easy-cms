@@ -177,7 +177,7 @@ final class ReviewTest extends CmsTestCase
         foreach (['restore', 'unpublish'] as $how) {
             $p = $c->create('page', 'de', $this->doc("Seite $how"), $this->admin, [], true);
             $c->saveDraft($p['id'], 'de', $this->doc('Von Hand'), $p['version'], $this->admin);
-            $how === 'restore' ? $c->restore($p['id'], 'de', $p['change_id'], $this->claude) : $c->unpublish($p['id'], 'de', $this->claude);
+            $how === 'restore' ? $c->restore($p['id'], 'de', $p['change_id'], $this->claude, true) : $c->unpublish($p['id'], 'de', $this->claude);
             self::assertContains('Von Hand', array_map(fn($x) => $x['doc']['title'], $c->versions($p['id'], 'de')), $how);
         }
     }

@@ -11,6 +11,7 @@
 html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--text);font:1.09rem/1.62 var(--body);overflow-wrap:break-word;min-height:100vh;display:flex;flex-direction:column}
 main{flex:1;padding-bottom:var(--gap)}
+h1,h2,h3,h4,nav a{overflow-wrap:anywhere}
 h1,h2,h3,h4{font-family:var(--head);font-weight:var(--weight);line-height:1.13;margin:0;text-wrap:balance;letter-spacing:-.015em;hyphens:manual}
 h1{font-size:var(--h1)}h2{font-size:var(--h2)}h3{font-size:1.25rem;line-height:1.25}h4{font-size:1.09rem}
 @media(max-width:34rem){h1,h2{hyphens:auto}}

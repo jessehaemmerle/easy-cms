@@ -14,7 +14,7 @@ $item = static function (string $path, string $label, array $on, int $count = 0)
 <script src="<?= e($app->url('/assets/admin.js?v=' . EASYCMS_VERSION)) ?>" defer></script>
 <?php if ($editor): ?><script src="<?= e($app->url('/assets/admin-editor.js?v=' . EASYCMS_VERSION)) ?>" defer></script><?php endif ?>
 </head>
-<body class="<?= $editor ? 'in-editor' : 'in-admin' ?>" data-csrf="<?= e($csrf) ?>">
+<body class="<?= $editor ? 'in-editor' : 'in-admin' ?>" data-csrf="<?= e($csrf) ?>" data-user="<?= (int) $user['id'] ?>">
 <a class="skip" href="#content"><?= e(t('Zum Inhalt')) ?></a>
 <?= \EasyCms\Ui::data('texts', (object) \EasyCms\Ui::scriptTexts($app->root)) ?>
 <?php if (!$editor): ?>

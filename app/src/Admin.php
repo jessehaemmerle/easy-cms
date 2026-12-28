@@ -11,7 +11,7 @@ final class Admin
         '' => ['dashboard', false], '/pages' => ['pages', false], '/posts' => ['posts', false], '/trash' => ['trash', false], '/edit' => ['edit', false],
         '/versions' => ['versions', false], '/preview' => ['preview', false], '/media' => ['media', false], '/messages' => ['messages', false],
         '/claude' => ['claude', false], '/profile' => ['profile', false], '/design' => ['design', true], '/settings' => ['settings', true],
-        '/users' => ['users', true], '/users/edit' => ['userEdit', true], '/api/media' => ['apiMedia', false],
+        '/users' => ['users', true], '/users/edit' => ['userEdit', true], '/api/session' => ['apiSession', false], '/api/media' => ['apiMedia', false],
     ];
     private const POST = [
         '/logout' => ['logout', false], '/pages/new' => ['create', false], '/translate' => ['translate', false], '/arrange' => ['arrange', false],
@@ -464,6 +464,12 @@ final class Admin
             $r = $c->publish($id, $lang, $this->by);
             return Response::json(['version' => $r['version'], 'status' => 'live', 'url' => $this->app->url($c->path($id, $lang))]);
         });
+    }
+
+    /** Nach einer neuen Anmeldung in einem anderen Tab braucht eine offene Seite das neue Prüfzeichen. */
+    private function apiSession(): Response
+    {
+        return Response::json(['csrf' => $this->app->auth()->csrf(), 'user' => $this->user['id']]);
     }
 
     private function apiPalette(): Response

@@ -35,7 +35,7 @@ final class Contact
         $path = $c->path($entry, $lang);
         $done = Response::redirect($this->app->url($path) . '?sent=1#contact');
         $age = $this->age($req->str('ts'));
-        if ($req->str('website') !== '' || $age === null || $age < 2) {
+        if ($req->str('website') !== '') {
             return $done; // Spam: so tun, als hätte es geklappt.
         }
         $line = static fn(string $s, int $max) => mb_substr(trim((string) preg_replace('/[\x00-\x1f\x7f]+/u', ' ', $s)), 0, $max);
@@ -43,7 +43,8 @@ final class Contact
         $error = match (true) {
             $form['name'] === '' || $form['message'] === '' => 'error_required',
             Util::email($form['email']) === null => 'error_email',
-            $age > 86400 => 'error_old',
+            // Programme schicken sofort ab und versuchen es nicht noch einmal. Ein Mensch sieht die Meldung und verliert nichts.
+            $age === null || $age < 2 || $age > 86400 => 'error_again',
             default => null,
         };
         $status = 422;

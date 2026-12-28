@@ -181,6 +181,27 @@ function png(w, h2, [r, g, b]) {
     await publish();
   });
 
+  await step('Abgemeldet beim Schreiben: nach neuer Anmeldung geht es weiter', async () => {
+    const editor = page.url();
+    const input = page.locator('.title-input');
+    const old = await input.inputValue();
+    await ctx.clearCookies({ name: 'easycms' });
+    await input.fill('Trotz Abmeldung gesichert');
+    await page.locator('.save-state', { hasText: 'Du bist abgemeldet' }).waitFor();
+    const tab = await ctx.newPage();
+    await tab.goto(base + '/admin/login');
+    await tab.getByLabel('E-Mail-Adresse').fill(admin);
+    await tab.locator('input[type=password]').fill('brot und butter 7');
+    await tab.keyboard.press('Enter');
+    await tab.waitForURL(/\/admin\/?$/);
+    await tab.close();
+    await page.locator('.save-state', { hasText: 'Entwurf gespeichert' }).waitFor({ timeout: 9000 });
+    await page.goto(editor);
+    assert.equal(await input.inputValue(), 'Trotz Abmeldung gesichert');
+    await input.fill(old);
+    await saved();
+  });
+
   await step('Versionen: ältere Fassung zurückholen', async () => {
     await page.locator('.bar details.menu summary').click();
     await page.getByRole('link', { name: 'Versionen' }).click();

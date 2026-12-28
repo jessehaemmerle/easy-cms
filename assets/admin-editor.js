@@ -149,10 +149,11 @@
   /** Ziel eines Links: eigene Seite, PDF oder freie Adresse. */
   function linkField(label, value, onChange) {
     const known = D.links.some((l) => l.value === value);
-    const free = h('input', { value: known ? '' : value, placeholder: T('https://… oder name@beispiel.de'), 'aria-label': T('%s: Adresse', label), hidden: known || value === '' });
+    const gone = !known && /^(page|file):\d+$/.test(value);
+    const free = h('input', { value: known || gone ? '' : value, placeholder: T('https://… oder name@beispiel.de'), 'aria-label': T('%s: Adresse', label), hidden: known || gone || value === '' });
     const groups = new Map();
     D.links.forEach((l) => { if (!groups.has(l.group)) groups.set(l.group, []); groups.get(l.group).push(h('option', { value: l.value, selected: l.value === value }, l.label)); });
-    const select = h('select', {}, h('option', { value: '' }, T('Kein Link')), h('option', { value: '*', selected: value !== '' && !known }, T('Andere Adresse, E-Mail oder Telefon')),
+    const select = h('select', {}, h('option', { value: '' }, T('Kein Link')), h('option', { value: '*', selected: value !== '' && !known && !gone }, T('Andere Adresse, E-Mail oder Telefon')), gone ? h('option', { value, selected: true }, T('Dieses Ziel gibt es nicht mehr')) : null,
       [...groups].map(([g, options]) => h('optgroup', { label: g }, options)));
     select.addEventListener('change', () => { free.hidden = select.value !== '*'; if (select.value === '*') { free.focus(); } else { onChange(select.value); } });
     free.addEventListener('change', () => {

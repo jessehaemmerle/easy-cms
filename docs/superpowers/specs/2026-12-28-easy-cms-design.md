@@ -37,7 +37,7 @@ Die Wahl der Technik wurde dem Umsetzer überlassen.
 - Apache mit `.htaccess`; Beispielkonfiguration für nginx. Installation auch im Unterordner.
 - Alles liegt im Webroot. `app/` und `data/` sind per `.htaccess` gesperrt. Falls ein Server `.htaccess` ignoriert:
   Datenbankdatei mit 128-Bit-Zufallsnamen, `config.php` gibt nichts aus.
-- Admin-Oberfläche auf Deutsch. Feste Texte der Website (z. B. „Senden“): de, en, fr, it, es, sonst en.
+- Admin-Oberfläche auf Deutsch und Englisch, je Benutzer umschaltbar. Feste Texte der Website (z. B. „Senden“): de, en, fr, it, es, sonst en.
 - Mitgelieferte Schriften, keine externen Aufrufe (DSGVO); Videos laden erst nach Klick.
 
 ## Inhaltsmodell

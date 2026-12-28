@@ -229,7 +229,7 @@ final class Admin
         $type = $this->req->str('type');
         return $this->guard($type === 'post' ? '/posts' : '/pages', function () use ($type) {
             $lang = $this->app->settings()->defaultLang();
-            $r = $this->app->content()->create($type, $lang, ['title' => $this->req->str('title'), 'blocks' => [['type' => 'text']]], $this->by);
+            $r = $this->app->content()->create($type, $lang, ['title' => $this->req->str('title'), 'blocks' => [['type' => 'text']]], $this->by, $type === 'page' ? ['nav' => $this->req->str('nav') ?: 'none'] : []);
             return $this->to("/edit?id={$r['id']}&lang=$lang");
         });
     }

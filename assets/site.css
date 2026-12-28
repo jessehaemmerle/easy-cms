@@ -1,6 +1,6 @@
 @import url(fonts.css);
 /* Farben (--bg, --soft, --text, --muted, --line, --accent, --on-accent, --link) kommen aus den Design-Einstellungen. */
-:root{--sans:Figtree,system-ui,-apple-system,"Segoe UI",sans-serif;--body:var(--sans);--head:var(--body);--radius:.4rem;--h1:clamp(2.1rem,1.4rem + 3vw,3.4rem);--h2:clamp(1.55rem,1.2rem + 1.4vw,2.2rem);--gap:clamp(3rem,2rem + 4vw,5.5rem);--weight:700;--edge:clamp(1.1rem,4vw,2.5rem)}
+:root{--sans:Figtree,system-ui,-apple-system,"Segoe UI",sans-serif;--body:var(--sans);--head:var(--body);--radius:.4rem;--h1:clamp(2.1rem,1.4rem + 3vw,3.4rem);--h2:clamp(1.55rem,1.2rem + 1.4vw,2.2rem);--gap:clamp(3rem,2rem + 4vw,5.5rem);--weight:700;--edge:clamp(1.1rem,4vw,2.5rem);--side:max(var(--edge),calc((100% - 68rem)/2))}
 .font-source-serif{--body:"Source Serif",Georgia,serif}
 .font-bricolage{--head:Bricolage,var(--sans)}
 .font-atkinson{--body:Atkinson,var(--sans)}
@@ -28,7 +28,7 @@ hr{border:0;border-top:1px solid var(--line);margin:0}
 .style-warm .button{border-radius:99px}
 
 /* Kopf */
-.site-head{display:flex;flex-wrap:wrap;align-items:center;gap:.8rem 2.5rem;padding:1.2rem var(--edge)}
+.site-head{display:flex;flex-wrap:wrap;align-items:center;gap:.8rem 2.5rem;padding:1.2rem var(--side)}
 .brand{font-family:var(--head);font-weight:var(--weight);font-size:1.3rem;line-height:1.15;color:var(--text);text-decoration:none;margin-right:auto}
 .brand img{max-height:3.4rem;width:auto;max-width:14rem}
 .menu{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem 2rem}
@@ -138,7 +138,7 @@ html:not(:lang(de)) .block-quote blockquote p::before{content:"“"}html:not(:la
 .pager{display:flex;gap:2rem;margin-top:3rem}
 
 /* Fuß */
-.site-foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:1.5rem 4rem;background:var(--soft);padding:clamp(1.8rem,4vw,3rem) var(--edge)}
+.site-foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:1.5rem 4rem;background:var(--soft);padding:clamp(1.8rem,4vw,3rem) var(--side)}
 .site-foot p{margin-top:.4rem;max-width:36rem}.site-foot ul{display:flex;flex-wrap:wrap;gap:.4rem 1.6rem}
 
 /* Eigenheiten der Stile */

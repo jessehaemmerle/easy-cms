@@ -16,3 +16,7 @@ DirectoryIndex index.php
   ExpiresByType font/woff2 "access plus 1 year"
   ExpiresByType image/webp "access plus 1 year"
 </IfModule>
+<IfModule mod_php.c>
+  php_value upload_max_filesize 32M
+  php_value post_max_size 34M
+</IfModule>

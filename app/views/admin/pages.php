@@ -7,7 +7,7 @@ $tops = array_filter($entries, static fn($e) => $e['parent_id'] === null && !$e[
 ?>
 <header class="head"><h1><?= e(t('Seiten')) ?></h1>
 <form method="post" action="<?= e($app->url('/admin/pages/new')) ?>" class="inline-new"><input type="hidden" name="_csrf" value="<?= e($csrf) ?>"><input type="hidden" name="type" value="page">
-<label><?= e(t('Titel der neuen Seite')) ?><input name="title" required maxlength="200"></label><button class="button"><?= e(t('Seite anlegen')) ?></button></form></header>
+<label><?= e(t('Titel der neuen Seite')) ?><input name="title" required maxlength="200"></label><label><?= e(t('Wo steht die Seite?')) ?><select name="nav"><?php foreach ($groups as $g => $gl): ?><option value="<?= $g ?>"><?= e($gl) ?></option><?php endforeach ?></select></label><button class="button"><?= e(t('Seite anlegen')) ?></button></form></header>
 <?php foreach ($groups as $nav => $label): $in = array_values(array_filter($entries, static fn($e) => $e['nav'] === $nav)); ?>
 <section aria-labelledby="g-<?= $nav ?>"><h2 id="g-<?= $nav ?>"><?= e($label) ?></h2>
 <?php if (!$in): ?><p class="muted"><?= e(t('Hier ist noch keine Seite.')) ?></p><?php else: ?>

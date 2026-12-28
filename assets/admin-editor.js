@@ -218,6 +218,8 @@
         sel.addRange(range);
         if (old && !target) { run('unlink'); return; }
         if (!target) return;
+        const same = range.toString() !== '' && words.value === range.toString();
+        if (same) { run('createLink', target); return; } // behält Fettschrift und Ähnliches
         const a = h('a', { href: target }, words.value.trim() || target);
         run('insertHTML', a.outerHTML);
       };
@@ -388,7 +390,8 @@
       D.home ? null : h('div', {}, h('label', {}, T('Adresse'), h('span', { class: 'addr' }, h('span', { title: D.path }, D.path), slug)), h('p', { class: 'help' }, T('Alte Adressen leiten nach einer Änderung automatisch weiter.'))),
       labelled(T('Kurzbeschreibung'), h('textarea', { rows: 3, maxlength: 500, value: doc.description, oninput: (e) => { doc.description = e.target.value; changed(); } }), T('Erscheint in Suchmaschinen und beim Teilen. Ein bis zwei Sätze reichen.')),
       h('div', {}, h('span', { class: 'label' }, D.type === 'post' ? T('Titelbild') : T('Vorschaubild beim Teilen')), Cms.imageField(doc.image, media, D, (id) => { doc.image = id; changed(0); }))))), holder);
+  if (doc.blocks.length === 1 && summary(doc.blocks[0]) === '') openId = doc.blocks[0].id; // neue Seite: gleich losschreiben
   list();
   showStatus();
-  if (D.status === 'live') say(T('Alles gespeichert'));
+  say(D.status === 'live' ? T('Alles gespeichert') : T('Entwurf gespeichert'));
 })();

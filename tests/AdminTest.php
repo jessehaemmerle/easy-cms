@@ -57,6 +57,17 @@ final class AdminTest extends CmsTestCase
         self::assertSame(303, $this->req('POST', '/admin/pages/new', ['title' => 'X', 'type' => 'page', 'lang' => 'de', '_csrf' => $this->csrf()])->status);
     }
 
+    public function testNewPageGoesWhereTheFormSays(): void
+    {
+        $this->login();
+        foreach (['main', 'footer', 'none'] as $nav) {
+            $r = $this->req('POST', '/admin/pages/new', ['title' => "Neu $nav", 'type' => 'page', 'nav' => $nav, '_csrf' => $this->csrf()]);
+            preg_match('/id=(\d+)/', $r->headers['Location'], $m);
+            self::assertSame($nav, $this->app->content()->entry((int) $m[1])['nav']);
+        }
+        self::assertSame(303, $this->req('POST', '/admin/pages/new', ['title' => 'Post', 'type' => 'post', '_csrf' => $this->csrf()])->status);
+    }
+
     public static function adminOnly(): array
     {
         return [['/admin/users'], ['/admin/settings'], ['/admin/design'], ['/admin/users/save', 'POST'], ['/admin/settings', 'POST'], ['/admin/design', 'POST'], ['/admin/backup', 'POST'], ['/admin/users/delete', 'POST']];

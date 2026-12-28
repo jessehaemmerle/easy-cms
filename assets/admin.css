@@ -60,8 +60,9 @@ details>summary{cursor:pointer;color:var(--act)}details ol{padding-left:1.4rem;m
 .rail-toggle{display:none}
 .in-admin>main{padding:clamp(1.2rem,3vw,2.4rem);max-width:74rem;width:100%}main:focus{outline:0}
 .in-admin>main>section,.in-admin>main>article,.in-admin>main>form{margin-top:2rem}
+.in-admin>main>p{margin-top:1.2rem}
 .head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:1rem 2rem;margin-bottom:1.4rem}
-.inline-new,.search,.upload{display:flex;flex-wrap:wrap;align-items:flex-end;gap:.6rem}.inline-new input,.search input{width:min(20rem,70vw)}
+.inline-new,.search,.upload{display:flex;flex-wrap:wrap;align-items:flex-end;gap:.6rem}.inline-new select{width:auto}.inline-new input,.search input{width:min(20rem,70vw)}
 .upload .help,.upload-state{flex-basis:100%}
 .rows{list-style:none;padding:0;background:var(--sheet);border-radius:var(--r)}
 .rows>li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.4rem 1rem;padding:.7rem 1rem;border-bottom:1px solid var(--bg)}

@@ -69,7 +69,25 @@ const Cms = {
     return el;
   },
 
+  /** Handyfotos sind oft größer, als der Webspace annimmt. Der Browser verkleinert sie vor dem Hochladen. */
+  async shrink(file, max) {
+    if (file.size <= max || !/^image\/(jpeg|png|webp)$/.test(file.type)) return file;
+    try {
+      const img = await createImageBitmap(file);
+      for (const side of [2400, 1600]) {
+        const k = Math.min(1, side / Math.max(img.width, img.height));
+        const c = h('canvas', { width: Math.round(img.width * k), height: Math.round(img.height * k) });
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        const type = file.type === 'image/jpeg' ? 'image/jpeg' : 'image/webp'; // WebP behält Durchsichtigkeit
+        const blob = await new Promise((ok) => c.toBlob(ok, type, 0.86));
+        if (blob && blob.size <= max) return new File([blob], file.name, { type: blob.type });
+      }
+    } catch { /* dann entscheidet die Größenprüfung */ }
+    return file;
+  },
+
   async upload(file, conf) {
+    file = await Cms.shrink(file, conf.maxUpload);
     if (file.size > conf.maxUpload) throw new Error(T('„%s“ ist zu groß (höchstens %s MB).', file.name, Math.floor(conf.maxUpload / 1048576)));
     const data = new FormData();
     data.append('file', file);

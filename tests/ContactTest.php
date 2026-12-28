@@ -58,6 +58,17 @@ final class ContactTest extends CmsTestCase
         self::assertDoesNotMatchRegularExpression('/^Bcc:/m', $mail);
     }
 
+    /** Prüfsummen wie „.e44…“ oder „.0e7…“ dürfen nicht als Exponent einer Zahl gelesen werden. */
+    public function testEveryGenuineStampCounts(): void
+    {
+        $age = new \ReflectionMethod($this->app->contact(), 'age');
+        for ($i = 5; $i < 505; $i++) {
+            self::assertEqualsWithDelta($i, $age->invoke($this->app->contact(), $this->app->contact()->stamp(time() - $i)), 1);
+        }
+        self::assertNull($age->invoke($this->app->contact(), (time() - 10) . '.falsch'));
+        self::assertNull($age->invoke($this->app->contact(), 'x'));
+    }
+
     public function testTooManyMessagesAreStopped(): void
     {
         for ($i = 0; $i < 8; $i++) {
@@ -70,6 +81,6 @@ final class ContactTest extends CmsTestCase
 
     public function testPageWithoutFormTakesNoMessages(): void
     {
-        self::assertSame(404, $this->req('POST', '/contact-send', $this->form(['page' => 1]))->status);
+        self::assertSame(404, $this->req('POST', '/contact-send', $this->form(['page' => $this->app->content()->home()]))->status);
     }
 }

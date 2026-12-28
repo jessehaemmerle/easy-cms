@@ -129,7 +129,7 @@ final class Blocks
             $seen[$id] = true;
             $data = $b;
             unset($data['id'], $data['type']);
-            $out[] = ['id' => $id, 'type' => $b['type']] + self::fields($schema[$b['type']]['fields'], $data, $where . ' (' . $b['type'] . ')');
+            $out[] = ['id' => $id, 'type' => $b['type']] + self::fields($schema[$b['type']]['fields'], $data, $where . ' (' . $schema[$b['type']]['label'] . ')');
         }
         return $out;
     }
@@ -141,7 +141,8 @@ final class Blocks
         }
         $out = [];
         foreach ($defs as $name => $def) {
-            $out[$name] = self::field($def, $data[$name] ?? null, "$where, $name");
+            // Der Feldname in eckigen Klammern hilft Claude; der Admin-Bereich blendet ihn aus.
+            $out[$name] = self::field($def, $data[$name] ?? null, "$where, {$def['label']} [$name]");
         }
         return $out;
     }

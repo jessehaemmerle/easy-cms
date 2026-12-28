@@ -37,6 +37,7 @@ final class InstallTest extends CmsTestCase
         self::assertFileDoesNotExist($this->dir . '/b/data/config.php');
         $ok = $this->req('POST', '/install', ['site_name' => 'Neu', 'lang' => 'en', 'name' => 'A', 'email' => 'a@example.org', 'password' => 'lang-genug-hier', 'locale' => 'en']);
         self::assertSame(303, $ok->status, $ok->body);
+        $this->app = new \EasyCms\App(dirname(__DIR__), $this->dir . '/b/data', $this->dir . '/b/uploads'); // nächste Anfrage
         self::assertStringContainsString('<html lang="en"', $this->req('GET', '/')->body);
         self::assertSame(200, $this->req('GET', '/admin')->status, 'nach der Installation direkt angemeldet');
     }

@@ -18,7 +18,7 @@ final class Contact
 
     private function age(string $stamp): ?int
     {
-        $at = (int) $stamp;
+        $at = (int) strstr("$stamp.", '.', true); // nicht (int) $stamp: "123.4e5" wäre eine andere Zahl
         return hash_equals($this->stamp($at), $stamp) ? time() - $at : null;
     }
 

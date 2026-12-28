@@ -130,6 +130,37 @@ final class Content
         return $this->changes->versions($id, $lang);
     }
 
+    /**
+     * Beschreibt einen Eintrag aus dem Änderungsprotokoll in Worten.
+     * @return array{what:string,title:string,undoable:bool}
+     */
+    public function describe(array $c): array
+    {
+        $what = match ($c['kind'] . '.' . $c['action']) {
+            'text.create' => t('Angelegt'), 'text.translate' => t('Übersetzung angelegt'), 'text.publish' => t('Veröffentlicht'), 'text.draft' => t('Entwurf geändert'),
+            'text.unpublish' => t('Offline genommen'), 'text.discard' => t('Entwurf verworfen'), 'text.restore' => t('Ältere Version zurückgeholt'),
+            'places.arrange' => t('Im Menü verschoben'), 'places.trash' => t('In den Papierkorb gelegt'), 'places.untrash' => t('Aus dem Papierkorb geholt'),
+            'settings.edit' => isset($c['after']['design']) ? t('Design geändert') : t('Einstellungen geändert'),
+            'media.import' => t('Bild übernommen'), 'media.alt' => t('Bildbeschreibung geändert'),
+            default => t('Änderung zurückgenommen'),
+        };
+        $doc = $c['kind'] === 'text' ? ($c['after'] ?? $c['before']) : null;
+        $title = match ($c['kind']) {
+            'text' => ($doc['draft'] ?? $doc['published'])['title'] ?? '',
+            'places' => $this->title((int) $c['entry_id']),
+            'media' => $c['after']['name'] ?? (string) $this->db->val('SELECT name FROM media WHERE id = ?', [$c['after']['id'] ?? 0]),
+            default => '',
+        };
+        return ['what' => $what, 'title' => $title, 'undoable' => $c['undone_at'] === null && $c['kind'] . '.' . $c['action'] !== 'media.import'];
+    }
+
+    /** Titel in der Standardsprache, sonst in der ersten vorhandenen. */
+    public function title(int $id): string
+    {
+        $r = $this->db->one('SELECT * FROM texts WHERE entry_id = ? ORDER BY lang = ? DESC, lang LIMIT 1', [$id, $this->settings->defaultLang()]);
+        return $r ? self::decode($r)['draft']['title'] : '';
+    }
+
     // ---- Schreiben --------------------------------------------------------------------------
 
     /**

@@ -16,7 +16,7 @@ $list = static function (array $items) use ($link): string {
 $pageTitle = $is_home ? $site_name . ($tagline !== '' ? " – $tagline" : '') : "$title – $site_name";
 ?>
 <!DOCTYPE html>
-<html lang="<?= e($lang) ?>" class="style-<?= e($design['style']) ?> font-<?= e($design['font']) ?>">
+<html lang="<?= e($lang) ?>" class="<?= $preview ? 'is-preview ' : '' ?>style-<?= e($design['style']) ?> font-<?= e($design['font']) ?>">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">

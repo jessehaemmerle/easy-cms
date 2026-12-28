@@ -64,6 +64,7 @@ final class Response
             while (ob_get_level() > 0) {
                 ob_end_clean();
             }
+            ignore_user_abort(true);
             readfile($this->file);
             unlink($this->file);
         } elseif ($req->method !== 'HEAD') {

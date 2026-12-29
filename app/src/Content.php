@@ -12,7 +12,7 @@ final class Content
     private const RESERVED = ['admin', 'mcp', 'oauth', 'install', 'news', 'app', 'data', 'uploads', 'assets', 'index', 'index-php', 'sitemap', 'robots', 'feed', 'contact-send', 'vendor', 'tests'];
     private const NAVS = ['none', 'main', 'footer'];
 
-    public function __construct(private Db $db, private Changes $changes, private Settings $settings)
+    public function __construct(private Db $db, private Changes $changes, private Settings $settings, private Custom $custom)
     {
     }
 
@@ -142,12 +142,15 @@ final class Content
             'places.arrange' => t('Im Menü verschoben'), 'places.trash' => t('In den Papierkorb gelegt'), 'places.untrash' => t('Aus dem Papierkorb geholt'),
             'settings.edit' => isset($c['after']['design']) ? t('Design geändert') : t('Einstellungen geändert'),
             'media.import' => t('Bild übernommen'), 'media.alt' => t('Bildbeschreibung geändert'),
+            'theme.create' => t('Thema angelegt'), 'theme.edit' => t('Thema geändert'), 'theme.delete' => t('Thema gelöscht'),
+            'block.create' => t('Baustein-Art angelegt'), 'block.edit' => t('Baustein-Art geändert'), 'block.delete' => t('Baustein-Art gelöscht'),
             default => t('Änderung zurückgenommen'),
         };
         $doc = $c['kind'] === 'text' ? ($c['after'] ?? $c['before']) : null;
         $title = match ($c['kind']) {
             'text' => ($doc['draft'] ?? $doc['published'])['title'] ?? '',
             'places' => $this->title((int) $c['entry_id']),
+            'theme', 'block' => ($c['after']['data'] ?? $c['before']['data'])['name'] ?? '',
             'media' => $c['after']['name'] ?? (string) $this->db->val('SELECT name FROM media WHERE id = ?', [$c['after']['id'] ?? 0]),
             default => '',
         };
@@ -408,6 +411,7 @@ final class Content
                 'places' => $this->undoPlaces($c, $by),
                 'settings' => $this->undoSettings($c, $by),
                 'media' => $this->undoMedia($c, $by),
+                'theme', 'block' => $this->custom->undo($c, $by),
             };
             $this->changes->markUndone($changeId);
         });
@@ -506,6 +510,9 @@ final class Content
                 throw new Conflict(t('Diese Einstellung wurde seither noch einmal geändert.'));
             }
         }
+        if (isset($c['before']['design']) && !$this->settings->styleExists($c['before']['design']['style'])) {
+            throw new Conflict(t('Das Thema von damals gibt es nicht mehr.'));
+        }
         $this->settings->write($c['before'], $by, 'undo');
     }
 
@@ -556,7 +563,7 @@ final class Content
             'slug' => $this->slugFor($e, $lang, trim($doc['slug'] ?? ''), $title, $old),
             'description' => $description,
             'image' => isset($doc['image']) && is_numeric($doc['image']) && $doc['image'] > 0 ? (int) $doc['image'] : null,
-            'blocks' => Blocks::normalize($doc['blocks'] ?? []),
+            'blocks' => Blocks::normalize($doc['blocks'] ?? [], !$by->isClaude()),
         ];
         if ($e['type'] === 'post') {
             // Eine Übersetzung bekommt das Datum des Beitrags.
@@ -724,6 +731,11 @@ final class Content
     {
         $r['draft'] = json_decode($r['draft'], true);
         $r['published'] = $r['published'] === null ? null : json_decode($r['published'], true);
+        foreach (['draft', 'published'] as $k) {
+            if ($r[$k] !== null) {
+                $r[$k]['blocks'] = Blocks::adapt($r[$k]['blocks']);
+            }
+        }
         return $r;
     }
 }

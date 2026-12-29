@@ -121,12 +121,21 @@ final class Settings
         };
     }
 
+    /** Eingebauter Stil oder eigenes, nicht gelöschtes Thema */
+    public function styleExists(string $style): bool
+    {
+        return in_array($style, self::STYLES, true) || $this->db->val("SELECT 1 FROM custom WHERE kind = 'theme' AND key = ? AND deleted = 0", [$style]);
+    }
+
     private function design(mixed $v): array
     {
         $d = $this->get('design');
+        if (is_array($v) && !in_array($v['style'] ?? $d['style'], self::STYLES, true) && (isset($v['accent']) || isset($v['font']))) {
+            throw new InvalidInput(t('Farben und Schriften gehören zum eigenen Thema und werden dort geändert.'));
+        }
         foreach (is_array($v) ? $v : [] as $k => $x) {
             $ok = match ($k) {
-                'style' => in_array($x, self::STYLES, true),
+                'style' => is_string($x) && $this->styleExists($x),
                 'font' => in_array($x, self::FONTS, true),
                 'accent' => is_string($x) && preg_match('/^#[0-9a-f]{6}$/i', $x) === 1,
                 'logo' => $x === null || $x === '' || ctype_digit((string) $x) && $this->db->val("SELECT 1 FROM media WHERE id = ? AND kind = 'image'", [(int) $x]),

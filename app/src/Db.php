@@ -55,6 +55,12 @@ final class Db
             hash TEXT PRIMARY KEY, grant_id INTEGER NOT NULL REFERENCES oauth_grants(id) ON DELETE CASCADE,
             kind TEXT NOT NULL, expires_at INTEGER NOT NULL, used_at INTEGER);
         SQL,
+        // Eigene Themen und Baustein-Arten. Gelöschtes bleibt markiert stehen, damit ältere Seitenfassungen lesbar bleiben.
+        2 => <<<'SQL'
+        CREATE TABLE custom (
+            kind TEXT NOT NULL, key TEXT NOT NULL, data TEXT NOT NULL, deleted INTEGER NOT NULL DEFAULT 0,
+            updated_at INTEGER NOT NULL, updated_by INTEGER, updated_source TEXT NOT NULL, PRIMARY KEY (kind, key));
+        SQL,
     ];
 
     private PDO $pdo;

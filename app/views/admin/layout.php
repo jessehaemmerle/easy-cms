@@ -12,7 +12,8 @@ $item = static function (string $path, string $label, array $on, int $count = 0)
 <title><?= e("$title – $site_name") ?></title>
 <link rel="stylesheet" href="<?= e($app->url('/assets/admin.css?v=' . EASYCMS_VERSION)) ?>">
 <script src="<?= e($app->url('/assets/admin.js?v=' . EASYCMS_VERSION)) ?>" defer></script>
-<?php if ($editor): ?><script src="<?= e($app->url('/assets/admin-editor.js?v=' . EASYCMS_VERSION)) ?>" defer></script><?php endif ?>
+<?php if ($editor): ?><script src="<?= e($app->url('/assets/admin-editor.js?v=' . EASYCMS_VERSION)) ?>" defer></script>
+<script src="<?= e($app->url('/assets/admin-page.js?v=' . EASYCMS_VERSION)) ?>" defer></script><?php endif ?>
 </head>
 <body class="<?= $editor ? 'in-editor' : 'in-admin' ?>" data-csrf="<?= e($csrf) ?>" data-user="<?= (int) $user['id'] ?>">
 <a class="skip" href="#content"><?= e(t('Zum Inhalt')) ?></a>
@@ -31,7 +32,7 @@ $item = static function (string $path, string $label, array $on, int $count = 0)
     </ul>
     <ul>
       <?= $item('/claude', t('Claude'), ['claude']) ?>
-      <?php if ($by->isAdmin()): ?><?= $item('/design', t('Design'), ['design']) ?><?= $item('/settings', t('Einstellungen'), ['settings']) ?><?= $item('/users', t('Benutzer'), ['users', 'user']) ?><?php endif ?>
+      <?php if ($by->isAdmin()): ?><?= $item('/design', t('Design'), ['design', 'theme']) ?><?= $item('/blocks', t('Eigene Bausteine'), ['blocks']) ?><?= $item('/settings', t('Einstellungen'), ['settings']) ?><?= $item('/users', t('Benutzer'), ['users', 'user']) ?><?php endif ?>
     </ul>
     <ul>
       <?= $item('/profile', $user['name'], ['profile']) ?>

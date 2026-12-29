@@ -16,7 +16,7 @@ $list = static function (array $items) use ($link): string {
 $pageTitle = $is_home ? $site_name . ($tagline !== '' ? " – $tagline" : '') : "$title – $site_name";
 ?>
 <!DOCTYPE html>
-<html lang="<?= e($lang) ?>" class="<?= $preview ? 'is-preview ' : '' ?>style-<?= e($design['style']) ?> font-<?= e($design['font']) ?>">
+<html lang="<?= e($lang) ?>" class="<?= $preview ? 'is-preview ' : '' ?>style-<?= e($look['base']) ?> font-<?= e($look['font']) ?>">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -36,11 +36,15 @@ $pageTitle = $is_home ? $site_name . ($tagline !== '' ? " – $tagline" : '') : 
 <?php endif ?>
 <style nonce="<?= e($nonce) ?>"><?= $css ?></style>
 <link rel="stylesheet" href="<?= e($app->url('/assets/site.css?v=' . EASYCMS_VERSION)) ?>">
+<?php if ($after !== ''): ?><style nonce="<?= e($nonce) ?>"><?= $after ?></style>
+<?php endif ?>
+<?php if ($preview): ?><link rel="stylesheet" href="<?= e($app->url('/assets/admin-frame.css?v=' . EASYCMS_VERSION)) ?>">
+<?php endif ?>
 <script src="<?= e($app->url('/assets/site.js?v=' . EASYCMS_VERSION)) ?>" defer></script>
 </head>
 <body>
 <a class="skip" href="#main"><?= $s('skip') ?></a>
-<header class="site-head">
+<?php if (empty($bare)): ?><header class="site-head">
   <a class="brand" href="<?= e($home) ?>"><?php if ($logo !== ''): ?><?= $logo ?><span class="vh"><?= e($site_name) ?></span><?php else: ?><?= e($site_name) ?><?php endif ?></a>
   <?php if ($nav || $langs): ?>
   <button class="menu-button" type="button" aria-expanded="false" aria-controls="menu"><?= $s('menu') ?></button>
@@ -49,11 +53,11 @@ $pageTitle = $is_home ? $site_name . ($tagline !== '' ? " – $tagline" : '') : 
     <?php if ($langs): ?><nav class="langs" aria-label="<?= $s('language') ?>"><ul><?php foreach ($langs as $l => $u): ?><li><a href="<?= e($u) ?>" lang="<?= e($l) ?>" hreflang="<?= e($l) ?>"<?= $l === $lang ? ' aria-current="true"' : '' ?>><?= e(\EasyCms\I18n::SITE_LANGS[$l]) ?></a></li><?php endforeach ?></ul></nav><?php endif ?>
   </div>
   <?php endif ?>
-</header>
+</header><?php endif ?>
 <main id="main"><?= $main ?></main>
-<footer class="site-foot">
+<?php if (empty($bare)): ?><footer class="site-foot">
   <div class="foot-text"><strong><?= e($site_name) ?></strong><?php if ($footer !== ''): ?><p><?= nl2br(e($footer), false) ?></p><?php endif ?></div>
   <?php if ($footer_nav): ?><nav aria-label="<?= $s('footer_nav') ?>"><?= $list($footer_nav) ?></nav><?php endif ?>
-</footer>
+</footer><?php endif ?>
 </body>
 </html>

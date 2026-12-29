@@ -29,7 +29,7 @@ final class Contact
         $entry = $c->entry((int) $req->str('page'));
         $text = $entry && $entry['trashed_at'] === null ? $c->text($entry['id'], $lang) : null;
         $doc = $text['published'] ?? null;
-        if (!$doc || !in_array('contact', array_column($doc['blocks'], 'type'), true)) {
+        if (!$doc || !in_array('contact', array_column(Blocks::flat($doc['blocks']), 'type'), true)) {
             throw new NotFound('Formular nicht gefunden');
         }
         $path = $c->path($entry, $lang);

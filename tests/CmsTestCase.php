@@ -37,6 +37,7 @@ abstract class CmsTestCase extends TestCase
 
     protected function tearDown(): void
     {
+        \EasyCms\Blocks::source(null);
         unset($this->app);
         exec('rm -rf ' . escapeshellarg($this->dir));
     }

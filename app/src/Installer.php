@@ -87,7 +87,7 @@ final class Installer
                 $settings = new Settings($db, $changes);
                 $user = (new Users($db))->create($data['name'], $data['email'], 'admin', $data['password'], $data['locale'] ?? 'de');
                 $settings->init(['langs' => [$data['lang']], 'site_name' => [$data['lang'] => $site], 'base_url' => rtrim($baseUrl, '/'), 'contact_email' => trim($data['email'])]);
-                $this->seed($db, new Content($db, $changes, $settings), $settings, $data['lang'], $site, new Actor($user, 'admin', 'hand'));
+                $this->seed($db, new Content($db, $changes, $settings, new Custom($db, $changes, $settings)), $settings, $data['lang'], $site, new Actor($user, 'admin', 'hand'));
             });
             $zone = date_default_timezone_get();
             $config = ['database' => $dbName, 'secret' => bin2hex(random_bytes(32)), 'timezone' => $zone === 'UTC' ? 'Europe/Berlin' : $zone, 'mailer' => ($data['mailer'] ?? '') === 'log' ? 'log' : 'mail'];

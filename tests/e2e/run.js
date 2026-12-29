@@ -53,6 +53,8 @@ function png(w, h2, [r, g, b]) {
   page.setDefaultTimeout(5000);
   const problems = [];
   const watch = (p) => {
+    // Playwright bliebe an der Frage „Seite wirklich verlassen?“ hängen. Sie darf nur kommen, wenn noch etwas ungespeichert ist.
+    p.on('dialog', async (d) => { if (d.type() === 'beforeunload') { problems.push(`Beim Verlassen von ${p.url()} war noch etwas ungespeichert: ${await p.locator('.save-state').textContent({ timeout: 500 }).catch(() => '?')}`); await d.accept().catch(() => {}); } else if (p.listenerCount('dialog') === 1) await d.dismiss(); });
     p.on('pageerror', (e) => problems.push(`Skriptfehler auf ${p.url()}: ${e.message}`));
     p.on('console', (m) => { if (m.type() === 'error' && !/status of (401|403|404|409|422|429)/.test(m.text())) problems.push(`${p.url()}: ${m.text()}`); });
     p.on('response', (r) => { if (r.status() >= 500) problems.push(`${r.status()} ${r.url()}`); });
@@ -63,9 +65,10 @@ function png(w, h2, [r, g, b]) {
     const at = Date.now();
     try { await fn(); console.log(`ok   ${name} (${Date.now() - at} ms)`); } catch (e) { await page.screenshot({ path: path.join(dir, 'fehler.png') }).catch(() => {}); console.error(`FEHLER ${name}\n${e.stack}\nBild: ${dir}/fehler.png`); throw e; }
   };
+  const ready = (p = page) => p.frameLocator('.stage iframe').locator('html[data-wired]').waitFor({ state: 'attached' });
   const saved = () => page.waitForFunction(() => ['Entwurf gespeichert', 'Alles gespeichert'].includes(document.querySelector('.save-state').textContent));
   const row = (title) => page.locator('.entries li').filter({ has: page.getByRole('link', { name: title, exact: true }) });
-  const publish = async () => { await saved(); await page.getByRole('button', { name: 'Veröffentlichen', exact: true }).click(); await page.locator('.toast', { hasText: 'Veröffentlicht.' }).waitFor(); };
+  const publish = async () => { await saved(); await page.evaluate(() => document.querySelector('.toast')?.remove()); await page.getByRole('button', { name: 'Veröffentlichen', exact: true }).click(); await page.locator('.toast', { hasText: 'Veröffentlicht.' }).waitFor(); };
   const visitor = await (await browser.newContext({ locale: 'de-DE' })).newPage();
   visitor.setDefaultTimeout(5000);
   watch(visitor);
@@ -90,6 +93,7 @@ function png(w, h2, [r, g, b]) {
     await page.getByRole('link', { name: 'Startseite bearbeiten' }).click();
     await page.getByRole('button', { name: 'Formular', exact: true }).click(); // merkt sich der Browser für die nächsten Schritte
     const frame = page.frameLocator('.stage iframe');
+    await ready();
     await frame.locator('h1').first().click();
     const heading = page.locator('.card.is-open').getByLabel('Überschrift', { exact: true });
     await heading.fill('Brot, das nach Brot schmeckt');
@@ -171,6 +175,7 @@ function png(w, h2, [r, g, b]) {
     await page.getByRole('button', { name: 'Seite', exact: true }).click();
     const frame = page.frameLocator('.stage iframe');
     const ui = frame.locator('#cms-ui');
+    await ready();
     // Text direkt auf der Seite
     await frame.locator('[data-type=text] [data-edit=text]').click();
     await page.keyboard.type('Hier riecht es nach Holz.');
@@ -525,6 +530,18 @@ function png(w, h2, [r, g, b]) {
       assert.deepEqual(await text.locator('tr').count(), 6);
       assert.equal(await text.locator('table').nth(1).locator('td').first().innerText(), 'Darunter');
     });
+    await check('Schreiben, bevor Schriften und Bilder geladen sind', async () => {
+      await settle();
+      await page.route(/\.woff2$/, async (r) => { await new Promise((ok) => setTimeout(ok, 2500)); await r.continue().catch(() => {}); });
+      await page.goto(page.url().replace(/#.*/, '') + '&langsam=1', { waitUntil: 'commit' });
+      await title.waitFor();
+      await page.waitForTimeout(400);
+      await title.click({ timeout: 1000 }); await key('End'); await type(' früh');
+      await page.unroute(/\.woff2$/);
+      await settle();
+      assert.match(await title.innerText(), / früh$/);
+      await key('Control+z');
+    });
     await check('Schreiben während eines langsamen Veröffentlichens', async () => {
       await page.route('**/api/publish', async (r) => { await new Promise((ok) => setTimeout(ok, 1000)); await r.continue(); });
       await mode('Veröffentlichen');
@@ -542,7 +559,7 @@ function png(w, h2, [r, g, b]) {
       await type('B');
       await page.waitForFunction(() => document.querySelector('.save-state').textContent === 'Entwurf gespeichert');
       assert.equal(await page.locator('.conflict').isVisible(), false);
-      assert.equal(await title.innerText(), 'Netz langsam AB');
+      assert.equal((await title.innerText()).replace(' früh', ''), 'Netz langsam AB');
       await page.unroute('**/api/save');
     });
     if (await page.locator('.conflict').isVisible()) await page.getByRole('button', { name: 'Meine Fassung behalten' }).click();
@@ -809,6 +826,7 @@ function png(w, h2, [r, g, b]) {
     await row('Preise').getByRole('link', { name: 'Preise' }).click();
     await page.getByRole('button', { name: 'Seite', exact: true }).click();
     const inPage = page.frameLocator('.stage iframe');
+    await ready();
     await inPage.locator('[data-edit="zeilen.1.was"]').click();
     await page.keyboard.press('End');
     await page.keyboard.type(' mit Nüssen');

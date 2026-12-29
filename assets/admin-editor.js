@@ -673,7 +673,11 @@ const Editor = (() => {
     }));
     setMode(mode);
     showPane(mode === 'page' ? 'stage' : 'blocks');
-    if (frame.contentDocument?.readyState === 'complete') wire();
+    // Nicht auf das letzte Bild warten: Sobald die Seite steht, kann man schreiben.
+    const early = setInterval(() => {
+      const page = frame.contentDocument;
+      if (page?.getElementById('main') && page.readyState !== 'loading') { clearInterval(early); wire(); }
+    }, 30);
     showHistory();
     showStatus();
     say(D.status === 'live' ? T('Alles gespeichert') : T('Entwurf gespeichert'));

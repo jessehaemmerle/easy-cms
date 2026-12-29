@@ -51,7 +51,7 @@ const Editor = (() => {
 
   function travel(from, to) {
     if (from.length === 0) return;
-    E.page?.leave();
+    const back = E.page?.leave();
     to.push(now);
     now = from.pop();
     typing = null;
@@ -63,7 +63,9 @@ const Editor = (() => {
     fill();
     render();
     E.page?.arrange();
+    E.page?.mirror();
     mark(false);
+    if (back) E.page.resume(back);
     touch(0);
   }
   const undo = () => travel(past, future);
@@ -82,6 +84,8 @@ const Editor = (() => {
 
   function changed(wait = 600) {
     remember(wait === 600);
+    E.page?.mirror();
+    panel.querySelectorAll('[data-check]').forEach((x) => x.check());
     touch(wait);
   }
 
@@ -249,7 +253,7 @@ const Editor = (() => {
   function linkField(label, value, onChange) {
     const known = D.links.some((l) => l.value === value);
     const gone = !known && /^(page|file):\d+$/.test(value);
-    const free = h('input', { value: known || gone ? '' : value, placeholder: T('https://… oder name@beispiel.de'), 'aria-label': T('%s: Adresse', label), hidden: known || gone || value === '' });
+    const free = h('input', { value: known || gone ? '' : value, placeholder: T('https://… oder name@beispiel.de'), oninput: () => free.setCustomValidity(''), 'aria-label': T('%s: Adresse', label), hidden: known || gone || value === '' });
     const groups = new Map();
     D.links.forEach((l) => { if (!groups.has(l.group)) groups.set(l.group, []); groups.get(l.group).push(h('option', { value: l.value, selected: l.value === value }, l.label)); });
     const select = h('select', {}, h('option', { value: '' }, T('Kein Link')), h('option', { value: '*', selected: value !== '' && !known && !gone }, T('Andere Adresse, E-Mail oder Telefon')), gone ? h('option', { value, selected: true }, T('Dieses Ziel gibt es nicht mehr')) : null,
@@ -259,6 +263,12 @@ const Editor = (() => {
       let v = free.value.trim();
       if (/^[^\s@/:]+@[^\s@/]+\.[a-z]{2,}$/i.test(v)) v = `mailto:${v}`;
       else if (/^\+?[\d\s/()-]{6,}$/.test(v)) v = `tel:${v.replace(/[^\d+]/g, '')}`;
+      else if (/^(www\.|[\w-]+(\.[\w-]+)*\.[a-z]{2,}([/?#]|$))/i.test(v)) v = `https://${v}`;
+      if (v !== '' && !/^(https?:\/\/[^\s/]+\.?[^\s]*|mailto:\S+|tel:\S+|\/\S*)$/i.test(v)) {
+        free.setCustomValidity(T('Das ist keine gültige Adresse. Beispiel: https://beispiel.de'));
+        free.reportValidity();
+        return;
+      }
       onChange(v);
     });
     return h('div', { class: 'stack' }, h('label', {}, label, select), free);
@@ -294,7 +304,21 @@ const Editor = (() => {
     const page = area.ownerDocument;
     const getSelection = () => page.getSelection();
     const update = () => onChange(area.innerHTML === '<br>' || (area.textContent.trim() === '' && !area.querySelector('table')) ? '' : area.innerHTML);
-    const run = (cmd, arg) => { area.focus(); page.execCommand('styleWithCSS', false, false); page.execCommand(cmd, false, arg); update(); reflect(); };
+    const run = (cmd, arg) => { area.focus(); page.execCommand('styleWithCSS', false, false); lift(); page.execCommand(cmd, false, arg); lift(); update(); reflect(); };
+    /** Browser legen Listen in den Absatz, aus dem sie entstehen. Das ist kein gültiges HTML und zerlegt später Tabellen. */
+    const lift = () => {
+      const bad = [...area.querySelectorAll('p')].filter((p) => p.querySelector('ul,ol,table,p,h2,h3'));
+      if (!bad.length) return;
+      const { anchorNode, anchorOffset, focusNode, focusOffset } = getSelection();
+      bad.forEach((p) => {
+        let line = null;
+        [...p.childNodes].forEach((n) => {
+          if (/^(UL|OL|TABLE|P|H2|H3)$/.test(n.nodeName)) { line = null; p.before(n); } else { if (!line) { line = page.createElement('p'); p.before(line); } line.append(n); }
+        });
+        p.remove();
+      });
+      if (area.contains(anchorNode) && area.contains(focusNode)) getSelection().setBaseAndExtent(anchorNode, anchorOffset, focusNode, focusOffset);
+    };
     const inTag = (tag) => { let n = getSelection().anchorNode; while (n && n !== area) { if (n.tagName === tag) return n; n = n.parentNode; } return null; };
     const block = (tag) => () => run('formatBlock', inTag(tag.toUpperCase()) ? 'p' : tag);
     const tools = [
@@ -320,6 +344,7 @@ const Editor = (() => {
       const words = h('input', { value: range.toString() });
       const set = () => {
         document.activeElement?.blur(); // freie Adresse übernehmen
+        if (d.querySelector('input:not([hidden]):invalid')) return;
         d.close();
         page.defaultView.focus();
         area.focus();
@@ -371,6 +396,14 @@ const Editor = (() => {
     return { buttons, reflect, askLink };
   }
 
+  /** Ohne Ziel gibt es online keinen Button. Das soll niemanden überraschen. */
+  function buttonHint(data) {
+    const p = h('p', { class: 'help', role: 'status', 'data-check': '' });
+    p.check = () => { p.textContent = data.button_label && !data.button_link ? T('Der Button erscheint erst, wenn auch ein Ziel gewählt ist.') : ''; };
+    p.check();
+    return p;
+  }
+
   function field(def, data, name) {
     const set = (v, wait) => { data[name] = v; changed(wait); };
     const v = data[name];
@@ -386,7 +419,7 @@ const Editor = (() => {
       case 'bool':
         return h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!v, onchange: (e) => set(e.target.checked, 0) }), def.label);
       case 'link':
-        return linkField(def.label, v ?? '', (x) => set(x, 0));
+        return h('div', { class: 'stack' }, linkField(def.label, v ?? '', (x) => set(x, 0)), name === 'button_link' ? buttonHint(data) : null);
       case 'image':
         return h('div', {}, h('span', { class: 'label' }, def.label), Cms.imageField(v, media, D, (id) => set(id, 0)));
       case 'file': {

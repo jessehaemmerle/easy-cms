@@ -4,6 +4,7 @@
 [data-edit].ghost::before{content:attr(data-label)!important;color:inherit;opacity:.6;float:left;height:0;pointer-events:none}
 [data-edit].ghost::after{content:none!important}
 [data-edit].ghost{min-height:1.5em;min-width:6rem}
+summary [data-edit].ghost{display:inline-block}
 .ghost-image{font:650 1rem/1.4 system-ui,sans-serif;display:grid;place-items:center;width:100%;min-height:8rem;background:var(--soft);color:var(--text);border:2px dashed var(--muted);border-radius:.5rem;cursor:pointer}
 html{-webkit-tap-highlight-color:transparent}
 .own-frame{pointer-events:none}

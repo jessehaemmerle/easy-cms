@@ -20,8 +20,11 @@ Editor.start((() => {
     if (!id) return { type: 'text', max: 200, inline: true };
     return steps(path).reduce((d, k) => (typeof k === 'number' ? d : d.fields[k]), schema[E.locate(id).block.type]);
   }
+  const read = (id, path) => (id ? steps(path).reduce((d, k) => d?.[k], E.locate(id)?.block) : doc.title) ?? '';
+  const idOf = (el) => el.closest('[data-block]')?.dataset.block ?? null;
   /** Reiner Text eines Elements. innerText wäre falsch, sobald ein Design Großbuchstaben erzwingt. */
   function plain(el) {
+    if (el.lines) return [...el.childNodes].map((c) => (c.nodeName === 'BR' ? '\n' : c.textContent)).join('').replace(/\u00a0/g, ' ').replace(/\n$/, '');
     let out = '';
     const walk = (n) => n.childNodes.forEach((c) => {
       if (c.nodeType === 3) out += c.data.replace(/[\t\r\n ]+/g, ' ');
@@ -41,6 +44,7 @@ Editor.start((() => {
   // ---- Schreiben auf der Seite ------------------------------------------------------------
   /** Macht Bausteine auswählbar und ihre Texte beschreibbar. */
   function decorate(el) {
+    el.querySelectorAll('[data-edit]').forEach((x) => { x.known ??= read(idOf(x), x.dataset.edit); });
     if (E.mode !== 'page') return;
     [el, ...el.querySelectorAll('[data-block]')].forEach((x) => { if (x.dataset.block) x.tabIndex = 0; });
     el.querySelectorAll('[data-edit]').forEach((x) => {
@@ -51,13 +55,25 @@ Editor.start((() => {
       x.setAttribute('role', 'textbox');
       x.setAttribute('aria-label', x.dataset.label);
       if (x.dataset.kind !== 'text') x.setAttribute('aria-multiline', 'true');
-      if (x.dataset.kind === 'area') x.replaceChildren(...plain(x).split('\n').flatMap((line, i) => (i ? [page.createElement('br'), line] : [line])));
+      if (x.dataset.kind === 'area' && !x.lines) { x.textContent = plain(x); x.lines = true; x.style.whiteSpace = 'pre-wrap'; } // Umbrüche als Zeichen: So setzt sie auch der Browser
     });
     el.querySelectorAll('a,button,summary,input,textarea,img').forEach((x) => { if (!x.dataset.edit) x.tabIndex = -1; x.draggable = false; });
   }
   function undecorate(el) {
     el.querySelectorAll('[data-block]').forEach((x) => x.removeAttribute('tabindex'));
     el.querySelectorAll('[data-edit]').forEach((x) => ['contenteditable', 'tabindex', 'role', 'aria-label', 'aria-multiline'].forEach((a) => x.removeAttribute(a)));
+  }
+
+  /** Schreibt auf die Seite, was woanders geändert wurde: in der Seitenleiste, im Formular oder durch „Rückgängig“. */
+  function mirror() {
+    page?.querySelectorAll('[data-edit]').forEach((x) => {
+      if (x === editing?.el) return;
+      const value = read(idOf(x), x.dataset.edit);
+      if (value === x.known) return;
+      x.known = value;
+      x.classList.toggle('ghost', value === '');
+      if (x.dataset.kind === 'rich') x.innerHTML = value; else x.textContent = value; // HTML nur aus dem Textfeld des Editors, Skripte sperrt die Inhaltsrichtlinie
+    });
   }
 
   function begin(el) {
@@ -67,9 +83,11 @@ Editor.start((() => {
     const path = el.dataset.edit;
     const def = definition(id, path);
     const store = (value) => {
+      el.known = value;
       el.classList.toggle('ghost', value === '');
       if (id) put(E.locate(id).block, path, value); else { doc.title = value; E.title.value = value; }
       E.changed();
+      if (!def.inline) side(); // das Feld steht auch in der Seitenleiste
       place();
     };
     editing = { el, id, def, store };
@@ -83,10 +101,8 @@ Editor.start((() => {
 
   function end() {
     if (!editing) return;
-    const { def } = editing;
     editing = null;
     tools();
-    if (E.mode === 'page' && !def.inline) side(); // das Feld steht auch in der Seitenleiste
     setTimeout(() => E.redraw(), 0);
   }
 
@@ -229,7 +245,8 @@ Editor.start((() => {
     const [w, height] = [ui.bar.offsetWidth, ui.bar.offsetHeight];
     const view = page.documentElement;
     ui.bar.style.visibility = r.bottom < 0 || r.top > view.clientHeight ? 'hidden' : 'visible';
-    ui.bar.style.left = `${Math.max(4, Math.min(r.left, view.clientWidth - w - 4))}px`;
+    const title = el.previousElementSibling?.classList.contains('page-head'); // über der Seite stünde die Leiste sonst auf dem Titel
+    ui.bar.style.left = `${Math.max(4, Math.min(title ? r.right - w : r.left, view.clientWidth - w - 4))}px`;
     ui.bar.style.top = `${Math.max(4, r.top - height - 6)}px`;
   }
 
@@ -369,10 +386,33 @@ Editor.start((() => {
       e.preventDefault();
       const el = [...E.find(id).querySelectorAll('[data-edit]')].find((x) => x.closest('[data-block]').dataset.block === id);
       if (!el) { E.showPane('blocks'); box.querySelector('input,select,textarea,.rich,.image-field button')?.focus(); return; }
-      el.focus();
-      page.getSelection().selectAllChildren(el);
-      page.getSelection().collapseToEnd();
+      caret(el);
     } else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); drop(id); } else if (e.key === 'Escape') { select(null); page.activeElement.blur(); }
+  }
+
+  // Wer in die Seitenleiste wechselt, schreibt nicht mehr auf der Seite. Dialoge gehören noch zum Schreiben.
+  ['pointerdown', 'focusin'].forEach((n) => document.addEventListener(n, (e) => { if (editing && e.target !== frame && !e.target.closest?.('dialog')) end(); }, true));
+
+  /** Tab führt durch die Texte eines Bausteins. */
+  function next(e) {
+    const { el, id } = editing;
+    const all = [...(id ? E.find(id) : el.parentElement).querySelectorAll('[data-edit]')].filter((x) => idOf(x) === id && x.offsetParent);
+    const to = all[all.indexOf(el) + (e.shiftKey ? -1 : 1)];
+    if (!to && !(e.shiftKey && id)) return;
+    e.preventDefault();
+    if (to) caret(to); else { el.blur(); end(); focusBlock(id); }
+  }
+  /** Schreibmarke in ein Textfeld, ohne Angabe ans Ende. */
+  function caret(el, at = Infinity) {
+    el.focus();
+    const walk = page.createTreeWalker(el, 4);
+    let last = null, left = at;
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      if (left <= n.length) { page.getSelection().collapse(n, left); return; }
+      left -= n.length;
+      last = n;
+    }
+    if (last) page.getSelection().collapse(last, last.length);
   }
 
   function wire(doc_) {
@@ -414,7 +454,7 @@ Editor.start((() => {
           el.blur();
           end();
           if (id) focusBlock(id);
-        } else if (rich && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); rich.askLink(); } else if (e.altKey && e.key === 'F10') { e.preventDefault(); ui.bar.querySelector('button:not(:disabled)')?.focus(); }
+        } else if (rich && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); rich.askLink(); } else if (e.altKey && e.key === 'F10') { e.preventDefault(); ui.bar.querySelector('button:not(:disabled)')?.focus(); } else if (e.key === 'Tab' && !e.defaultPrevented) next(e);
         return;
       }
       if (e.target.dataset?.block) keys(e, e.target.dataset.block);
@@ -426,13 +466,25 @@ Editor.start((() => {
   }
 
   function leave() {
-    if (!editing) return;
-    editing.el.blur();
+    if (!editing) return null;
+    const { el, id } = editing;
+    const back = { id, path: el.dataset.edit, text: el.textContent };
+    el.blur();
     end();
+    return back;
+  }
+  /** Weiterschreiben nach „Rückgängig“: Die Schreibmarke steht dort, wo sich der Text geändert hat. */
+  function resume({ id, path, text }) {
+    const el = (id ? E.find(id) : page.getElementById('main'))?.querySelector(`[data-edit="${path}"]`);
+    if (!el) return;
+    const now = el.textContent;
+    let same = 0;
+    while (same < Math.min(now.length, text.length) && now.at(-1 - same) === text.at(-1 - same)) same++;
+    caret(el, now.length - same);
   }
 
   return {
-    wire, decorate, place, leave, side,
+    wire, decorate, place, leave, side, mirror, resume,
     active: () => editing?.el ?? null,
     busy: (el) => !!editing && el.contains(editing.el),
     enter() {

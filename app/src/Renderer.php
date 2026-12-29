@@ -374,7 +374,8 @@ final class Renderer
         $field = static fn(string $name, string $label, string $attr) => '<label>' . $label . '<input name="' . $name . '" value="' . e($form[$name]) . '" ' . $attr . '></label>';
         $error = $this->extra['form_error'] ?? '';
         $privacy = $this->app->settings()->get('privacy_page');
-        $link = $privacy ? $this->target((int) $privacy) : null;
+        $online = fn(string $l) => ($this->app->content()->text((int) $privacy, $l)['published'] ?? null) !== null;
+        $link = $privacy && ($online($this->lang) || $online($this->app->settings()->defaultLang())) ? $this->target((int) $privacy) : null; // die Vorschau verspricht nicht mehr als die Website
         return $out . ($error !== '' ? '<p class="notice error" role="alert">' . e($error) . '</p>' : '')
             . '<form method="post" action="' . e($this->app->url('/contact-send')) . '"><input type="hidden" name="page" value="' . (int) ($this->extra['entry'] ?? 0) . '"><input type="hidden" name="lang" value="' . e($this->lang) . '">'
             . '<input type="hidden" name="ts" value="' . e($this->app->contact()->stamp($error !== '' ? time() - 5 : null)) . '"><label class="hp" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>'

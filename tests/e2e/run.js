@@ -270,6 +270,172 @@ function png(w, h2, [r, g, b]) {
     await shot('24-spalten-online', visitor, true);
   });
 
+  await step('Seiteneditor: nichts Geschriebenes geht verloren', async () => {
+    await page.goto(base + '/admin/pages');
+    await page.getByLabel('Titel der neuen Seite').fill('Sauerteig');
+    await page.getByRole('button', { name: 'Seite anlegen' }).click();
+    await page.getByRole('button', { name: 'Seite', exact: true }).click();
+    const frame = page.frameLocator('.stage iframe');
+    const ui = frame.locator('#cms-ui');
+    const side = page.locator('.side');
+    const wrong = [];
+    const check = async (name, fn) => { try { await fn(); } catch (e) { wrong.push(`${name}: ${e.message.split('\n').slice(0, 6).join(' ')}`); } };
+    const put = async (name) => {
+      if (await side.getByRole('button', { name: 'Alle Bausteine' }).count()) await side.getByRole('button', { name: 'Alle Bausteine' }).click();
+      await page.locator('.palette').getByRole('button', { name, exact: true }).click();
+      await settle();
+    };
+    const again = async () => { await settle(); await page.reload(); await frame.locator('main [data-block]').first().waitFor(); await frame.locator('.is-editing, #cms-ui').first().waitFor({ state: 'attached' }); };
+
+    await put('Zitat');
+    const quote = frame.locator('.block-quote [data-edit=text]');
+    await check('Zeilenumbruch bleibt', async () => {
+      await quote.click();
+      await page.keyboard.type('Zeile eins');
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('Zeile zwei');
+      await page.keyboard.press('Escape');
+      await settle();
+      assert.equal(await quote.innerText(), 'Zeile eins\nZeile zwei');
+    });
+    await again();
+    await check('Seite mit Zeilenumbruch bleibt bearbeitbar', async () => {
+      assert.equal(await quote.innerText(), 'Zeile eins\nZeile zwei');
+      await quote.click();
+      await ui.locator('.grip').waitFor();
+      await page.keyboard.press('Control+End');
+      await page.keyboard.type(' und mehr');
+      await page.keyboard.press('Escape');
+      await again();
+      assert.equal(await quote.innerText(), 'Zeile eins\nZeile zwei und mehr');
+    });
+
+    await put('Karten');
+    const card = frame.locator('.block-cards [data-edit="items.0.text"]');
+    await check('Aus der Seitenleiste sofort auf der Seite', async () => {
+      await side.getByLabel('Text', { exact: true }).fill('Mit Sauerteig gebacken');
+      await card.click();
+      await page.keyboard.press('End');
+      await page.keyboard.type(' und Liebe');
+      await page.keyboard.press('Escape');
+      await settle();
+      assert.equal(await card.innerText(), 'Mit Sauerteig gebacken und Liebe');
+      assert.equal(await side.getByLabel('Text', { exact: true }).inputValue(), 'Mit Sauerteig gebacken und Liebe');
+    });
+    await check('Von der Seite sofort in der Seitenleiste', async () => {
+      await card.click();
+      await page.keyboard.press('End');
+      await page.keyboard.type('!');
+      await side.getByLabel('Text', { exact: true }).click();
+      await page.keyboard.press('End');
+      await page.keyboard.type('?');
+      await settle();
+      assert.equal(await card.innerText(), 'Mit Sauerteig gebacken und Liebe!?');
+    });
+    await check('Bild aus der Seitenleiste erscheint', async () => {
+      await frame.locator('.block-cards [data-edit="items.0.title"]').click();
+      await side.getByRole('button', { name: 'Bild auswählen' }).click();
+      await page.locator('dialog .pick button').first().click();
+      await frame.locator('.block-cards img').waitFor({ timeout: 2500 });
+    });
+    await check('Vom Formular direkt auf die Seite', async () => {
+      await page.getByRole('button', { name: 'Formular', exact: true }).click();
+      await page.locator('.card.is-open').getByLabel('Text', { exact: true }).fill('Frisch');
+      await page.getByRole('button', { name: 'Seite', exact: true }).click();
+      await card.click();
+      await page.keyboard.press('End');
+      await page.keyboard.type(' vom Ofen');
+      await page.keyboard.press('Escape');
+      await settle();
+      assert.equal(await card.innerText(), 'Frisch vom Ofen');
+    });
+    await page.keyboard.press('Escape');
+
+    await put('Text');
+    const text = frame.locator('.block-text [data-edit=text]').last();
+    await check('Tabelle nach einer Liste', async () => {
+      await text.click();
+      await ui.getByRole('button', { name: 'Liste mit Punkten' }).click();
+      await page.keyboard.type('Eins');
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('danach');
+      await page.keyboard.press('Enter');
+      await ui.getByRole('button', { name: 'Tabelle einfügen' }).click();
+      await frame.locator('.block-text td').first().click();
+      await page.keyboard.type('Brot');
+      await page.keyboard.press('Tab');
+      await page.keyboard.type('3 €');
+      await page.keyboard.press('Escape');
+      await settle();
+      assert.deepEqual(await frame.locator('.block-text td').allInnerTexts().then((l) => l.slice(0, 2)), ['Brot', '3 €']);
+      assert.deepEqual(await text.evaluate((x) => [...x.children].map((c) => c.tagName).slice(0, 2)), ['UL', 'P']);
+    });
+    await put('Text');
+    await check('Nach Rückgängig weiterschreiben', async () => {
+      await text.click();
+      await page.keyboard.type('Erst das');
+      await page.waitForTimeout(1300);
+      await page.keyboard.type(' und falsch');
+      await page.keyboard.press('Control+z');
+      await page.keyboard.type(' dann dies');
+      await page.keyboard.press('Escape');
+      await settle();
+      assert.equal(await text.innerText(), 'Erst das dann dies');
+    });
+    await put('Text');
+    await check('Adresse ohne https', async () => {
+      await text.click();
+      await page.keyboard.type('Beispiel');
+      await page.keyboard.press('Shift+Home');
+      await ui.getByRole('button', { name: 'Link setzen oder ändern' }).click();
+      const free = page.locator('dialog').getByLabel('Wohin führt er?: Adresse');
+      await page.locator('dialog select').selectOption('*');
+      await free.fill('kein link');
+      await page.getByRole('button', { name: 'Übernehmen' }).click();
+      assert.equal(await page.locator('dialog[open]').count(), 1, 'Eine ungültige Adresse wird nicht still verworfen');
+      await free.fill('www.example.org');
+      await page.getByRole('button', { name: 'Übernehmen' }).click();
+      await page.keyboard.press('Escape');
+      await settle();
+      assert.equal(await text.locator('a').getAttribute('data-href').catch(() => null) ?? await text.locator('a').getAttribute('href'), 'https://www.example.org');
+    });
+    if (await page.locator('dialog[open]').count()) await page.keyboard.press('Escape');
+
+    await put('Aufruf mit Button');
+    const cta = frame.locator('.block-cta');
+    await check('Mit Tab durch alle Texte', async () => {
+      await cta.focus();
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('Komm');
+      await page.keyboard.press('Tab');
+      await page.keyboard.type('Wir backen');
+      await page.keyboard.press('Shift+Tab');
+      await page.keyboard.press('End');
+      await page.keyboard.type(' vorbei');
+      await page.keyboard.press('Escape');
+      await settle();
+      assert.equal(await cta.locator('h2').innerText(), 'Komm vorbei');
+      assert.equal(await cta.locator('[data-edit=text]').innerText(), 'Wir backen');
+    });
+    await check('Button ohne Ziel wird erklärt', async () => {
+      await side.getByLabel('Beschriftung des Buttons').fill('Anrufen');
+      await settle();
+      await side.getByText('Der Button erscheint erst, wenn auch ein Ziel gewählt ist.').waitFor({ timeout: 1000 });
+    });
+    await page.setViewportSize({ width: 1360, height: 860 });
+    await page.getByRole('button', { name: 'Handy', exact: true }).click();
+    await check('Handy-Vorschau passt ins Fenster', async () => assert.equal(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight), 0));
+    await page.getByRole('button', { name: 'Computer', exact: true }).click();
+    assert.deepEqual(wrong, []);
+    await publish();
+    await visitor.goto(base + '/sauerteig');
+    assert.equal(await visitor.locator('.block-quote [class], .block-quote p, .block-quote blockquote').first().innerText().then((t) => t.includes('Zeile eins\nZeile zwei')), true);
+    assert.equal(await visitor.getByRole('link', { name: 'Beispiel' }).getAttribute('href'), 'https://www.example.org');
+    assert.equal(await visitor.locator('td').first().innerText(), 'Brot');
+    await page.getByRole('button', { name: 'Formular', exact: true }).click();
+  });
+
   await step('Eingefügtes aus dem Web wird gesäubert', async () => {
     await page.goto(base + '/admin/pages');
     await page.getByRole('link', { name: 'Unsere Brote' }).click();

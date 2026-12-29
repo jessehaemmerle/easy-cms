@@ -46,13 +46,13 @@ Klappt etwas nicht, zeigt **Claude → Verbindung testen**, woran es liegt.
 
 - Text anklicken und schreiben. Bei längeren Texten erscheint eine Leiste für Fett, Listen, Links und Tabellen.
 - Bausteine am Griff ziehen oder aus der Liste links auf die Seite. Was sich nicht auf der Seite schreiben lässt, zum Beispiel Anordnung oder Linkziel, steht links beim ausgewählten Baustein.
-- Mit der Tastatur: Tab wählt einen Baustein, Eingabe schreibt, Escape geht zurück, Alt mit ↑ oder ↓ verschiebt, Entf löscht, Strg+Z macht rückgängig. Beim Schreiben setzt Strg+K einen Link, Alt+F10 springt in die Leiste.
+- Mit der Tastatur: Tab wählt einen Baustein, Eingabe schreibt, Escape geht zurück, Alt mit ↑ oder ↓ verschiebt, Entf löscht, Strg+Z macht rückgängig. Beim Schreiben setzt Strg+K einen Link, Alt+F10 springt in die Leiste, Tab geht zum nächsten Text des Bausteins.
 
 ## Eigene Themen und Bausteine
 
 Als Administrator kannst du Claude zum Beispiel schreiben: „Gestalte mir ein Thema in Dunkelgrün und Creme“ oder „Bau einen Baustein für unsere Preisliste“. Ein neues Thema geht erst online, wenn du oder Claude es übernimmt. Themen kannst du unter **Design** auch von Hand anlegen und ändern. Eigene Bausteine stehen im Editor neben den mitgelieferten; unter **Eigene Bausteine** siehst du, wo sie benutzt werden und welcher Code darin steckt.
 
-Ein Baustein darf ein Skript enthalten, etwa für einen Preisrechner. Es läuft in einem abgeschlossenen Rahmen: ohne Zugriff auf die Website, auf Cookies und Anmeldungen und ohne Verbindung ins Internet.
+Ein Baustein darf ein Skript enthalten, etwa für einen Preisrechner. Es läuft in einem abgeschlossenen Rahmen: ohne Zugriff auf die Website, auf Cookies und Anmeldungen und ohne Verbindung ins Internet. Die Sperre fürs Internet ist nur in Browsern lückenlos, die „Trusted Types“ kennen (Chrome und Edge seit Jahren, andere erst in neueren Versionen).
 
 ## Aktualisieren
 

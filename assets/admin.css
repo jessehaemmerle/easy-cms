@@ -143,6 +143,7 @@ details>summary{cursor:pointer;color:var(--act)}details ol{padding-left:1.4rem;m
 .code{background:var(--bg);border-radius:var(--r);padding:.8rem 1rem;overflow:auto;max-height:24rem;font:.9rem/1.5 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;margin:.3rem 0 1rem}
 .swatch-own{display:block;width:100%;border:1px solid var(--line);border-radius:.3rem;margin-bottom:.3rem}
 .colors{display:grid;grid-template-columns:repeat(auto-fill,minmax(6rem,1fr));gap:.8rem}
+.stack [data-logo]{display:grid;gap:.4rem;justify-items:start}.stack [data-logo] .help{margin:0}
 .own-themes{margin-top:2rem;display:grid;gap:.8rem;justify-items:start}.own-themes h2{margin:0}.own-themes .rows{justify-self:stretch}
 dialog{border:0;border-radius:.7rem;padding:1.4rem;width:min(46rem,94vw);max-height:88vh;color:inherit;box-shadow:0 1rem 4rem #17292b66}dialog::backdrop{background:#12393a99}dialog.is-small{width:min(30rem,94vw)}
 dialog h2{margin:0}.dialog-head{display:flex;justify-content:space-between;align-items:center;gap:1rem;margin-bottom:1rem}dialog .row{margin-top:1.2rem;justify-content:flex-end}

@@ -546,6 +546,9 @@ function png(w, h2, [r, g, b]) {
     await page.getByLabel('Text', { exact: true }).fill('#cccccc');
     await page.locator('[data-theme-error]', { hasText: 'schlecht lesbar' }).waitFor();
     await page.goto(base + '/admin/design');
+    const beside = await page.locator('#design-preview').boundingBox();
+    const form = await page.locator('[data-design]').boundingBox();
+    assert.ok(beside.x >= form.x + form.width && beside.y < 200, 'Die Vorschau steht neben den Themen');
     await shot('29-design-eigenes-thema');
     await page.goto(base + '/admin/claude');
     await shot('16-claude', page, true);

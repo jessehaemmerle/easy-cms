@@ -2,7 +2,7 @@
 // Easy CMS: lädt Klassen aus app/src und stellt zwei Hilfsfunktionen für Vorlagen bereit.
 declare(strict_types=1);
 
-const EASYCMS_VERSION = '1.0.0';
+const EASYCMS_VERSION = '1.1.0';
 
 spl_autoload_register(static function (string $class): void {
     if (str_starts_with($class, 'EasyCms\\')) {

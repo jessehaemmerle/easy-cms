@@ -5,6 +5,7 @@
 [data-edit].ghost::after{content:none!important}
 [data-edit].ghost{min-height:1.5em;min-width:6rem}
 .ghost-image{font:650 1rem/1.4 system-ui,sans-serif;display:grid;place-items:center;width:100%;min-height:8rem;background:var(--soft);color:var(--text);border:2px dashed var(--muted);border-radius:.5rem;cursor:pointer}
+html{-webkit-tap-highlight-color:transparent}
 .own-frame{pointer-events:none}
 html:has([data-block]) [data-block]{cursor:pointer}
 .is-selected{outline:2px solid #0b6e69;outline-offset:6px;border-radius:2px}

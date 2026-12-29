@@ -1,6 +1,6 @@
 # Easy CMS 1.1: Seiteneditor, Themen und eigene Bausteine
 
-Status: wartet auf Freigabe. Ergänzt `2026-12-28-easy-cms-design.md`; dessen Regeln gelten weiter.
+Status: freigegeben am 28. Dezember 2026. Ergänzt `2026-12-28-easy-cms-design.md`; dessen Regeln gelten weiter.
 
 ## Wozu
 - Claude soll das Aussehen nicht nur auswählen, sondern gestalten: Themen anlegen, Designs bearbeiten, eigene Bausteine bauen.

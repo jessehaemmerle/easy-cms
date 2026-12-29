@@ -559,6 +559,7 @@ you can use this link to set a new password. It works for one hour:
 You did not request this? Then ignore this message.',
 
     // Themen, eigene Bausteine und Seiteneditor
+    'eigene Themen gestalten und eigene Bausteine bauen, auch mit Skripten' => 'design custom themes and build custom blocks, including ones with scripts',
     'Dieses Thema gibt es nicht: %s' => 'This theme does not exist: %s',
     'Eigenes Thema' => 'Custom theme',
     'Dieses Thema ist jetzt online.' => 'This theme is now online.',

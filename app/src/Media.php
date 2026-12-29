@@ -148,7 +148,7 @@ final class Media
         foreach ($this->db->all('SELECT t.draft, t.published FROM texts t JOIN entries e ON e.id = t.entry_id WHERE e.trashed_at IS NULL') as $r) {
             foreach ([$r['published'], $r['draft']] as $json) {
                 $doc = $json === null ? null : json_decode($json, true);
-                if ($doc && ($doc['image'] === $id || in_array($id, Blocks::mediaIds($doc['blocks']), true))) {
+                if ($doc && ($doc['image'] === $id || in_array($id, Blocks::mediaIds(Blocks::adapt($doc['blocks'])), true))) {
                     $out[] = $doc['title'];
                     break;
                 }

@@ -21,6 +21,7 @@ final class App
         if (is_file($this->dataDir . '/config.php')) {
             $this->config = require $this->dataDir . '/config.php';
             date_default_timezone_set($this->config['timezone'] ?? 'Europe/Berlin');
+            Blocks::source(fn() => $this->custom()->blockSchema());
         }
     }
 
@@ -55,7 +56,8 @@ final class App
 
     public function changes(): Changes { return $this->make(Changes::class, fn() => new Changes($this->db())); }
     public function settings(): Settings { return $this->make(Settings::class, fn() => new Settings($this->db(), $this->changes())); }
-    public function content(): Content { return $this->make(Content::class, fn() => new Content($this->db(), $this->changes(), $this->settings())); }
+    public function content(): Content { return $this->make(Content::class, fn() => new Content($this->db(), $this->changes(), $this->settings(), $this->custom())); }
+    public function custom(): Custom { return $this->make(Custom::class, fn() => new Custom($this->db(), $this->changes(), $this->settings())); }
     public function media(): Media { return $this->make(Media::class, fn() => new Media($this->db(), $this->changes(), $this->uploadsDir)); }
     public function users(): Users { return $this->make(Users::class, fn() => new Users($this->db())); }
     public function throttle(): Throttle { return $this->make(Throttle::class, fn() => new Throttle($this->db(), (string) $this->config('secret'))); }

@@ -25,7 +25,7 @@ final class Tools
         $byLang = static fn(string $d) => ['type' => 'object', 'description' => "$d Keys are language codes, e.g. {\"de\": \"…\"}.", 'additionalProperties' => ['type' => 'string']];
         $id = $int('Id of the page or post.');
         $lang = $str('Language code, e.g. "de".');
-        $blocks = ['type' => 'array', 'items' => ['type' => 'object'], 'description' => 'The content from top to bottom. Each block is {"type": "...", ...fields}. Types and fields are listed in get_site_overview under block_types. The page title is shown as the main heading automatically, unless the first block is a hero with a heading.'];
+        $blocks = ['type' => 'array', 'items' => ['type' => 'object'], 'description' => 'The content from top to bottom. Each block is {"type": "...", ...fields}; a columns block holds further blocks. Types and fields are listed in get_site_overview under block_types. The page title is shown as the main heading automatically, unless the first block is a hero with a heading.'];
         $doc = [
             'title' => $str('Title, also used in the menu.'),
             'slug' => $str('Last part of the address. Left out: made from the title, or unchanged. Old addresses redirect.'),
@@ -34,6 +34,9 @@ final class Tools
             'date' => $str('Posts only: date as YYYY-MM-DD.'),
         ];
         $publish = $bool('Default true: visible on the website right away. False keeps it as a draft.');
+        $size = static fn(string $k, string $d) => $str($d, ['enum' => array_keys(Theme::SIZES[$k])]);
+        $theme = $str('Id from own_themes in get_site_overview.');
+        $type = $str('Id from block_types, starts with x_.');
         $include = $bool('Only after the user agreed: also publish the unfinished draft a person left on this page.');
         return [
             'get_site_overview' => ['title' => 'Get site overview', 'read' => true, 'args' => ['posts_offset' => $int('Skip this many posts, for sites with more than 100.')],
@@ -50,7 +53,9 @@ final class Tools
                 'block_changes' => ['type' => 'array', 'description' => 'Changes to single blocks, applied in order. Everything else stays as it is.', 'items' => ['type' => 'object', 'required' => ['action'], 'additionalProperties' => false, 'properties' => [
                     'action' => $str('What to do.', ['enum' => ['update', 'add', 'remove', 'move']]),
                     'block_id' => $str('The block to update, remove or move.'),
-                    'after' => $str('For add and move: id of the block it goes after, or "start". Left out: at the end.'),
+                    'after' => $str('For add and move: id of the block it goes after, also inside a column, or "start". Left out: at the end.'),
+                    'into' => $str('For add and move: id of a columns block, to put the block into one of its columns.'),
+                    'column' => $int('With into: number of the column, 1 is the first.'),
                     'data' => ['type' => 'object', 'description' => 'For update: only the fields that change. For add: the new block including its type.'],
                 ]]], 'publish' => $publish, 'include_unfinished_draft' => $include], 'required' => ['id', 'lang', 'version'],
                 'description' => 'Changes a page or post and publishes the change. Fields you leave out stay as they are.'],
@@ -70,9 +75,27 @@ final class Tools
             'set_image_alt' => ['title' => 'Describe an image', 'args' => ['id' => $int('Media id.'), 'alt' => $byLang('What the image shows.')], 'required' => ['id', 'alt'], 'description' => 'Sets the alternative text of an image.'],
             'update_site_settings' => ['title' => 'Change site texts', 'destructive' => true, 'admin' => true, 'args' => ['site_name' => $byLang('Name of the website.'), 'tagline' => $byLang('Short line about the site.'), 'footer' => $byLang('Text in the footer.'), 'news_title' => $byLang('Heading of the news page.')],
                 'description' => 'Changes name, tagline, footer text or the title of the news page.'],
-            'update_design' => ['title' => 'Change the design', 'destructive' => true, 'admin' => true, 'args' => ['style' => $str('klar: light and plain, warm: soft and rounded, magazin: strong typography, nacht: dark.', ['enum' => Settings::STYLES]),
+            'update_design' => ['title' => 'Change the design', 'destructive' => true, 'admin' => true, 'args' => ['style' => $str('klar: light and plain, warm: soft and rounded, magazin: strong typography, nacht: dark; or an id from own_themes. Own themes bring their own colours and typefaces, change those with save_theme.'),
                 'accent' => $str('Accent colour as #rrggbb. Readable text colours are derived automatically.'), 'font' => $str('Typeface.', ['enum' => Settings::FONTS]), 'logo' => ['type' => ['integer', 'null'], 'description' => 'Media id of the logo; null shows the site name.']],
-                'description' => 'Changes style, colour, typeface or logo of the whole website.'],
+                'description' => 'Changes style, colour, typeface or logo of the whole website, or puts an own theme online.'],
+            'get_theme' => ['title' => 'Read an own theme', 'read' => true, 'args' => ['theme' => $theme], 'required' => ['theme'], 'description' => 'All values of an own theme including its CSS.'],
+            'save_theme' => ['title' => 'Create or change a theme', 'destructive' => true, 'admin' => true, 'args' => ['theme' => $str('Id of the own theme to change. Left out: creates a new one.'), 'name' => $str('Name shown on the design page.'),
+                'base' => $str('Built-in style it builds on: its shapes for header, cards, quotes and footer.', ['enum' => Settings::STYLES]), 'accent' => $str('Accent colour for buttons as #rrggbb.'),
+                'colors' => ['type' => 'object', 'additionalProperties' => false, 'description' => 'Colours as #rrggbb. text and muted need a contrast of at least 4.5:1 on bg and soft. Left out: from the base.', 'properties' => [
+                    'bg' => $str('Page background.'), 'soft' => $str('Quiet areas such as footer and cards.'), 'text' => $str('Text and headings.'), 'muted' => $str('Secondary text.'), 'line' => $str('Lines.')]],
+                'font' => $str('Typeface for text.', ['enum' => Settings::FONTS]), 'heading_font' => $str('Typeface for headings.', ['enum' => Settings::FONTS])]
+                + ['corners' => $size('corners', 'Roundness of images, buttons and areas.'), 'spacing' => $size('spacing', 'Distance between blocks.'), 'heading_size' => $size('heading_size', 'Size of headings.'), 'text_size' => $size('text_size', 'Size of text.')]
+                + ['css' => $str('Optional extra CSS for the public site, applied last. Classes: .site-head .brand .menu .page-head .block .block-hero .hero-inner .block-cards .cards .block-quote .block-cta .cta-inner .button .site-foot. Variables: --bg --soft --text --muted --line --accent --on-accent --link --radius --gap --h1 --h2 --head --body. No @import, @font-face or url() except data:image. Replaces the previous CSS.')],
+                'description' => 'Creates an own theme or changes one. A new theme only goes online with update_design {style: theme}. Changes to the theme in use are visible at once. Only given values change.'],
+            'delete_theme' => ['title' => 'Delete a theme', 'destructive' => true, 'admin' => true, 'args' => ['theme' => $theme], 'required' => ['theme'], 'description' => 'Deletes an own theme that is not in use. undo_change brings it back.'],
+            'get_block_type' => ['title' => 'Read an own block type', 'read' => true, 'args' => ['type' => $type], 'required' => ['type'], 'description' => 'Fields, HTML, CSS and JavaScript of an own block type and the pages that use it.'],
+            'save_block_type' => ['title' => 'Create or change a block type', 'destructive' => true, 'admin' => true, 'args' => ['type' => $str('Id of the own block type to change (starts with x_). Left out: creates a new one.'), 'name' => $str('Name in the editor, in the language of the people who edit the site.'), 'description' => $str('One line that says what it is for.'),
+                'fields' => ['type' => 'array', 'items' => ['type' => 'object'], 'description' => 'What people fill in: [{"name": "title", "label": "Titel", "type": "text", "help": "optional"}]. Types: text (one line), textarea, richtext, link, image, images, file (PDF), video, bool, select (with "options": {"value": "Label"}), items (repeatable group with "fields" and "item_label"; no items inside items). Replaces all fields; content of fields that keep name and kind stays.'],
+                'html' => $str('Template. {{name}} inserts a value, always escaped. {{#name}}…{{/name}} repeats items or images ({{.}} is the image) or shows content if the field is filled; {{^name}}…{{/name}} if it is empty; {{#select=value}}…{{/select}} for one choice. A section must open and close within the same element. Links: <a href="{{link}}">, images: <img src="{{image}}"> or {{image}}. No id, style, script or on… attributes; plain elements and inline SVG are fine. The page has one h1 already, start with h2.'),
+                'css' => $str('CSS only for this block; selectors are scoped automatically, & is the block itself. Use the site variables (--bg --soft --text --muted --line --accent --on-accent --link --radius --head) so that it fits every theme. The site stacks blocks, so set no outer margins; make it work on phones and inside narrow columns.'),
+                'js' => $str('Optional and only for real interaction such as a calculator. The block then runs in a closed frame without access to the page, cookies, storage or network. Available: block.root (the element with the rendered template), block.data (field values; images as {url, alt, width, height}), block.lang. Then id, data-…, button, input, select, label and canvas are allowed in the template. An empty string removes the script.')],
+                'description' => 'Creates an own block type that people and Claude can then use on pages, or changes one. Changes are visible at once on all pages that use it. Only given arguments change.'],
+            'delete_block_type' => ['title' => 'Delete a block type', 'destructive' => true, 'admin' => true, 'args' => ['type' => $type], 'required' => ['type'], 'description' => 'Deletes an own block type that no page uses. undo_change brings it back.'],
         ];
     }
 
@@ -128,6 +151,12 @@ final class Tools
             'set_image_alt' => ['change_id' => $this->app->media()->setAlt($a['id'], $a['alt'], $this->by)],
             'update_site_settings' => $this->settings($a),
             'update_design' => $a === [] ? throw new InvalidInput('Nothing to change.') : ['change_id' => $this->app->settings()->update(['design' => $a], $this->by), 'design' => $this->app->settings()->get('design'), 'url' => $this->app->absolute('/')],
+            'get_theme' => ['theme' => $a['theme'], 'active' => $this->app->settings()->get('design')['style'] === $a['theme']] + $this->app->custom()->need('theme', $a['theme']),
+            'save_theme' => $this->saveTheme($a),
+            'delete_theme' => $this->app->custom()->delete('theme', $a['theme'], $this->by),
+            'get_block_type' => ['type' => $a['type']] + $this->app->custom()->need('block', $a['type']) + ['used_on' => $this->app->custom()->usedIn($a['type'])],
+            'save_block_type' => $this->saveBlock($a),
+            'delete_block_type' => $this->app->custom()->delete('block', $a['type'], $this->by),
         };
     }
 
@@ -192,6 +221,7 @@ final class Tools
             'pages' => array_map($this->summary(...), $c->list('page')),
             'posts' => array_map($this->summary(...), array_slice($posts, $offset, 100)), 'posts_total' => count($posts),
             'trash' => array_map($this->summary(...), [...$c->list('page', true), ...$c->list('post', true)]),
+            'own_themes' => array_map(static fn($k, $t) => ['theme' => $k, 'name' => $t['name'], 'active' => $s->get('design')['style'] === $k], array_keys($themes = $this->app->custom()->all('theme')), $themes),
             'block_types' => Blocks::reference(),
         ];
     }
@@ -225,14 +255,15 @@ final class Tools
             'has_unfinished_human_draft' => (bool) $t['hand_draft'], 'last_changed' => ['by' => $t['updated_name'], 'through' => $t['updated_source'] === 'claude' ? 'Claude' : 'admin area', 'at' => date(DATE_ATOM, $t['updated_at'])],
             'draft' => $t['draft']];
         if ($only !== null) {
-            $out['draft']['blocks'] = array_values(array_filter($t['draft']['blocks'], static fn($b) => in_array($b['id'], $only, true)));
+            $out['draft']['blocks'] = array_values(array_filter(Blocks::flat($t['draft']['blocks']), static fn($b) => in_array($b['id'], $only, true)));
             $out['note'] = 'Only the requested blocks are shown.';
         } elseif ($t['published'] !== null && $t['published'] !== $t['draft']) {
             $out['published'] = $t['published'];
         }
         if (strlen(Util::json($out)) > self::MAX_RESULT) {
             unset($out['published']);
-            $out['draft']['blocks'] = array_map(static fn($b) => ['id' => $b['id'], 'type' => $b['type'], 'starts_with' => Util::plain(implode(' ', array_filter($b, static fn($v, $k) => is_string($v) && !in_array($k, ['id', 'type'], true), ARRAY_FILTER_USE_BOTH)), 160)], $out['draft']['blocks']);
+            $outline = static fn($b) => $b['type'] === 'columns' ? ['columns' => array_map(static fn($c) => array_map($outline, $c), $b['columns'])] + $b : ['id' => $b['id'], 'type' => $b['type'], 'starts_with' => Util::plain(implode(' ', array_filter($b, static fn($v, $k) => is_string($v) && !in_array($k, ['id', 'type'], true), ARRAY_FILTER_USE_BOTH)), 160)];
+            $out['draft']['blocks'] = array_map($outline, $out['draft']['blocks']);
             $out['note'] = 'This page is very long, so blocks are only outlined. Read single blocks with block_ids and change them with block_changes.';
         }
         return $out;
@@ -293,14 +324,20 @@ final class Tools
 
     private static function apply(array $blocks, array $ch, string $where): array
     {
-        $at = static function (?string $id) use ($blocks, $where): int {
-            $i = array_search($id, array_column($blocks, 'id'), true);
-            return $i === false ? throw new InvalidInput("$where: there is no block \"$id\". Block ids are in get_page.") : (int) $i;
+        $at = static fn(?string $id, array $in) => Blocks::find($in, $id) ?? throw new InvalidInput("$where: there is no block \"$id\" at this place. Block ids are in get_page.");
+        // Zeigt auf die Liste, in der ein Baustein steht: die Seite selbst oder eine Spalte.
+        $list = static function &(array &$in, array $path): array {
+            $l = &$in;
+            foreach ($path as $k) {
+                $l = &$l[$k];
+            }
+            return $l;
         };
         $block = null;
         if ($ch['action'] !== 'add') {
-            $i = $at($ch['block_id'] ?? null);
-            $block = $blocks[$i];
+            [$path, $i] = $at($ch['block_id'] ?? null, $blocks);
+            $from = &$list($blocks, $path);
+            $block = $from[$i];
         }
         if (in_array($ch['action'], ['update', 'add'], true) && empty($ch['data'])) {
             throw new InvalidInput("$where: \"data\" is missing.");
@@ -309,25 +346,49 @@ final class Tools
             if (($ch['data']['type'] ?? $block['type']) !== $block['type']) {
                 throw new InvalidInput("$where: the type of a block cannot be changed. Remove it and add a new one.");
             }
-            $blocks[$i] = ['id' => $block['id'], 'type' => $block['type']] + $ch['data'] + $block;
+            $from[$i] = ['id' => $block['id'], 'type' => $block['type']] + $ch['data'] + $block;
             return $blocks;
         }
         $after = $ch['after'] ?? null;
-        if ($after !== null && $after !== 'start') {
-            $at($after);
-        }
         if ($ch['action'] !== 'add') {
             if ($after === $block['id']) {
                 return $blocks;
             }
-            array_splice($blocks, $i, 1);
+            array_splice($from, $i, 1);
+            unset($from);
         }
         if ($ch['action'] !== 'remove') {
-            $to = $after === null ? count($blocks) : ($after === 'start' ? 0 : 1 + (int) array_search($after, array_column($blocks, 'id'), true));
+            [$path, $to] = [[], $after === 'start' ? 0 : null];
+            if ($after !== null && $after !== 'start') {
+                [$path, $to] = $at($after, $blocks);
+                $to++;
+            } elseif (isset($ch['into'])) {
+                [$path, $i] = $at($ch['into'], $blocks);
+                $n = ($ch['column'] ?? 1) - 1;
+                if ($path !== [] || !isset($blocks[$i]['columns'][$n])) {
+                    throw new InvalidInput("$where: \"into\" must be a columns block and \"column\" one of its columns, starting with 1.");
+                }
+                $path = [$i, 'columns', $n];
+            }
+            $into = &$list($blocks, $path);
             // Gleich nummerieren, damit weitere Änderungen in derselben Liste richtig treffen.
-            array_splice($blocks, $to, 0, [$block ?? ['id' => 'b' . bin2hex(random_bytes(4))] + $ch['data']]);
+            array_splice($into, $to ?? count($into), 0, [$block ?? ['id' => 'b' . bin2hex(random_bytes(4))] + $ch['data']]);
         }
         return $blocks;
+    }
+
+    private function saveTheme(array $a): array
+    {
+        $r = $this->app->custom()->saveTheme($a['theme'] ?? null, array_diff_key($a, ['theme' => 1]), $this->by);
+        $active = $this->app->settings()->get('design')['style'] === $r['key'];
+        return ['theme' => $r['key'], 'change_id' => $r['change_id'], 'active' => $active, 'preview_url' => $this->app->absolute('/admin/preview?id=' . $this->app->content()->home() . '&design=' . $r['key']),
+            'note' => $active ? 'This theme is in use, so the change is online.' : 'Not online yet. The user can look at preview_url when signed in. update_design with this id as style puts it online.'];
+    }
+
+    private function saveBlock(array $a): array
+    {
+        $r = $this->app->custom()->saveBlock($a['type'] ?? null, array_diff_key($a, ['type' => 1]), $this->by);
+        return ['type' => $r['key'], 'change_id' => $r['change_id'], 'fields' => Blocks::reference()[$r['key']]['fields'], 'used_on' => $this->app->custom()->usedIn($r['key'])];
     }
 
     /** Einheitliche Antwort nach einer Änderung. */

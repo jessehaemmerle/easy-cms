@@ -82,6 +82,15 @@ final class Changes
     {
         $r['before'] = $r['before'] === null ? null : json_decode($r['before'], true);
         $r['after'] = $r['after'] === null ? null : json_decode($r['after'], true);
+        if (in_array($r['kind'], ['text', 'hand'], true)) {
+            foreach (['before', 'after'] as $k) {
+                foreach (['draft', 'published'] as $x) {
+                    if (isset($r[$k][$x]['blocks'])) {
+                        $r[$k][$x]['blocks'] = Blocks::adapt($r[$k][$x]['blocks']);
+                    }
+                }
+            }
+        }
         return $r;
     }
 }

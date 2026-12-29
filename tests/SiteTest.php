@@ -27,6 +27,17 @@ final class SiteTest extends CmsTestCase
         self::assertStringNotContainsString('<script>alert', $html);
     }
 
+    /** Die Vorschau zeigt den Datenschutz-Hinweis erst, wenn ihn auch Besucher sehen. */
+    public function testPreviewShowsPrivacyLinkOnlyWhenPublished(): void
+    {
+        $privacy = (int) $this->app->settings()->get('privacy_page');
+        $id = $this->make('page', ['title' => 'Schreib uns', 'blocks' => [['type' => 'contact']]]);
+        $this->login();
+        self::assertStringNotContainsString('Umgang mit deinen Daten', $this->req('GET', "/admin/preview?id=$id&lang=de")->body);
+        $this->app->content()->publish($privacy, 'de', $this->admin);
+        self::assertStringContainsString('Umgang mit deinen Daten', $this->req('GET', "/admin/preview?id=$id&lang=de")->body);
+    }
+
     public function testEveryBlockRenders(): void
     {
         $blocks = [];

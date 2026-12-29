@@ -22,6 +22,9 @@ final class Site
         if ($path === '/robots.txt') {
             return new Response("User-agent: *\nDisallow: {$req->base}/admin\nSitemap: " . $this->app->absolute('/sitemap.xml') . "\n", 200, 'text/plain; charset=utf-8');
         }
+        if (str_starts_with($path, '/block-frame/')) {
+            return $this->frame(substr($path, strlen('/block-frame/')));
+        }
         if ($path === '/sitemap.xml') {
             return $this->sitemap();
         }
@@ -70,6 +73,24 @@ final class Site
         }
         if ($to = $c->findRedirect($type, $lang, $slug)) {
             return Response::redirect($this->app->url($c->path($to, $lang)), 301);
+        }
+        throw new NotFound('');
+    }
+
+    /** Bausteine mit Skript laufen in eigenen Rahmen. Hier gibt es nur, was veröffentlicht ist. */
+    private function frame(string $path): Response
+    {
+        if (preg_match('~^font/([a-z0-9-]+\.woff2)$~D', $path, $m) && is_file($file = "{$this->app->root}/assets/fonts/$m[1]")) {
+            // Der Rahmen hat keine Herkunft, deshalb gibt der Browser ihm Schriften nur mit dieser Erlaubnis.
+            return (new Response((string) file_get_contents($file), 200, 'font/woff2'))->with('Access-Control-Allow-Origin', '*')->with('Cache-Control', 'public, max-age=31536000');
+        }
+        if (preg_match('~^(\d{1,18})/([a-z]{2})/(b[0-9a-f]{8})$~D', $path, $m) && in_array($m[2], $this->app->settings()->langs(), true)) {
+            $c = $this->app->content();
+            $e = $c->entry((int) $m[1]);
+            $doc = $e && $e['trashed_at'] === null ? $c->text($e['id'], $m[2])['published'] ?? null : null;
+            if ($doc) {
+                return $this->app->renderer()->frame($e, $m[2], $doc, $m[3], false);
+            }
         }
         throw new NotFound('');
     }

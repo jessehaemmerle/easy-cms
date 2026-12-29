@@ -28,7 +28,7 @@ const Cms = {
     try {
       res = await fetch(url, { method: body === undefined ? 'GET' : 'POST', credentials: 'same-origin',
         headers: { Accept: 'application/json', 'X-CSRF': Cms.csrf, ...(form || body === undefined ? {} : { 'Content-Type': 'application/json' }) },
-        body: body === undefined ? undefined : form ? body : JSON.stringify(body) });
+        body: body === undefined ? undefined : form ? body : JSON.stringify(body, (k, v) => (typeof v === 'string' ? v.replace(/\p{Surrogate}/gu, '') : v)) }); // halbe Emojis versteht der Server nicht
     } catch {
       throw Object.assign(new Error(T('Keine Verbindung zum Server.')), { status: 0, data: {} });
     }
@@ -250,6 +250,16 @@ document.querySelectorAll('[data-selftest]').forEach((b) => b.addEventListener('
   } finally { b.disabled = false; }
 }));
 
+/** Vorschau ohne Neuladen umfärben. */
+function dress(frame, className, vars, scheme) {
+  const root = frame.contentDocument?.documentElement;
+  if (!root) return;
+  root.className = `is-preview js ${className}`;
+  for (const [k, v] of Object.entries(vars)) root.style.setProperty(`--${k}`, v);
+  if (scheme) root.style.colorScheme = scheme;
+}
+const quiet = (frame) => frame.contentDocument.addEventListener('click', (e) => { if (e.target.closest('a')) e.preventDefault(); }, true);
+
 // Design mit Vorschau
 const design = document.querySelector('[data-design]');
 if (design) {
@@ -257,20 +267,48 @@ if (design) {
   const frame = document.getElementById('design-preview');
   const logo = design.elements.logo;
   design.querySelector('.image-field').replaceWith(Cms.imageField(Number(logo.value) || null, conf.media, conf, (id) => { logo.value = id || ''; }));
+  const src = new URL(frame.src);
   const paint = async () => {
-    const [style, font] = [design.elements.style.value, design.elements.font.value];
+    const style = design.elements.style.value;
+    const own = design.querySelector(`[name=style][value="${style}"]`).hasAttribute('data-own');
+    design.querySelector('[data-builtin]').hidden = own;
+    design.querySelector('[data-own-hint]').hidden = !own;
+    // Eigene Themen bringen eigenes CSS mit; dafür lädt die Vorschau neu.
+    if (src.searchParams.get('design') !== style) { src.searchParams.set('design', style); frame.src = src; return; }
+    if (own) return;
     try {
       const { palette } = await Cms.send(`${conf.api}/palette`, { style, accent: design.elements.accent.value });
-      const root = frame.contentDocument?.documentElement;
-      if (!root) return;
-      root.className = `is-preview js style-${style} font-${font}`;
-      for (const [k, v] of Object.entries(palette)) root.style.setProperty(`--${k}`, v);
+      dress(frame, `style-${style} font-${design.elements.font.value}`, palette);
     } catch (e) { Cms.toast(e.message); }
   };
   let timer;
   design.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(paint, 80); });
-  frame.addEventListener('load', () => {
-    frame.contentDocument.addEventListener('click', (e) => { if (e.target.closest('a')) e.preventDefault(); }, true);
-    paint();
-  });
+  frame.addEventListener('load', () => { quiet(frame); paint(); });
 }
+
+// Eigenes Thema
+const themeForm = document.querySelector('[data-theme]');
+if (themeForm) {
+  const frame = document.getElementById('theme-preview');
+  const error = themeForm.querySelector('[data-theme-error]');
+  const paint = async () => {
+    const theme = { colors: {} };
+    new FormData(themeForm).forEach((v, k) => {
+      const color = /^colors\[(\w+)\]$/.exec(k);
+      if (color) theme.colors[color[1]] = v; else if (!['_csrf', 'theme', 'drop_css'].includes(k)) theme[k] = v;
+    });
+    try {
+      const look = await Cms.send(`${readJson('data').api}/theme`, { theme });
+      dress(frame, look.class, look.vars, look.scheme);
+      error.hidden = true;
+    } catch (e) { error.textContent = e.message; error.hidden = false; }
+  };
+  let timer;
+  themeForm.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(paint, 120); });
+  frame.addEventListener('load', () => { quiet(frame); if (!error.hidden) paint(); });
+}
+
+// Vorschau eigener Bausteine mit Skript erst auf Wunsch starten
+document.querySelectorAll('[data-sample]').forEach((box) => box.querySelector('button').addEventListener('click', () => {
+  box.replaceChildren(h('iframe', { src: box.dataset.sample, title: box.dataset.title }));
+}));

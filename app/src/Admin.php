@@ -11,7 +11,7 @@ final class Admin
         '' => ['dashboard', false], '/pages' => ['pages', false], '/posts' => ['posts', false], '/trash' => ['trash', false], '/edit' => ['edit', false],
         '/versions' => ['versions', false], '/preview' => ['preview', false], '/media' => ['media', false], '/messages' => ['messages', false],
         '/claude' => ['claude', false], '/profile' => ['profile', false], '/design' => ['design', true], '/settings' => ['settings', true],
-        '/users' => ['users', true], '/users/edit' => ['userEdit', true], '/api/session' => ['apiSession', false], '/api/media' => ['apiMedia', false],
+        '/users' => ['users', true], '/users/edit' => ['userEdit', true], '/api/session' => ['apiSession', false], '/theme' => ['theme', true], '/blocks' => ['blocks', true], '/blocks/preview' => ['blockPreview', true], '/frame' => ['frame', false], '/api/media' => ['apiMedia', false],
     ];
     private const POST = [
         '/logout' => ['logout', false], '/pages/new' => ['create', false], '/translate' => ['translate', false], '/arrange' => ['arrange', false],
@@ -20,7 +20,8 @@ final class Admin
         '/messages/delete' => ['messageDelete', false], '/claude/revoke' => ['revoke', false], '/profile' => ['profileSave', false], '/profile/password' => ['password', false],
         '/design' => ['designSave', true], '/settings' => ['settingsSave', true], '/adopt-address' => ['adoptAddress', true], '/backup' => ['backup', true],
         '/users/save' => ['userSave', true], '/users/delete' => ['userDelete', true],
-        '/api/save' => ['apiSave', false], '/api/publish' => ['apiPublish', false], '/api/palette' => ['apiPalette', true],
+        '/api/save' => ['apiSave', false], '/api/publish' => ['apiPublish', false], '/api/palette' => ['apiPalette', true], '/api/theme' => ['apiTheme', true],
+        '/theme' => ['themeSave', true], '/theme/new' => ['themeNew', true], '/theme/delete' => ['themeDelete', true], '/blocks/delete' => ['blockDelete', true],
     ];
 
     /** @var array<string,mixed> */
@@ -297,7 +298,7 @@ final class Admin
             'id' => $e['id'], 'lang' => $lang, 'type' => $e['type'], 'home' => (bool) $e['is_home'], 'version' => $t['version'], 'doc' => $t['draft'],
             // Solange die Adresse aus dem Titel entstanden und nichts online ist, folgt sie ihm weiter.
             'autoSlug' => $t['published'] === null && preg_match('/^' . preg_quote(Util::slug($t['draft']['title']), '/') . '(-\d+)?$/u', $t['draft']['slug']) === 1, 'status' => Content::status($t),
-            'schema' => Blocks::schema(), 'links' => $links, 'media' => (object) $media, 'path' => $this->prefixOf($e, $lang), 'url' => $this->app->url($c->path($e, $lang)),
+            'schema' => array_map(static fn($s) => array_diff_key($s, ['html' => 1, 'css' => 1, 'js' => 1]), Blocks::schema()), 'topOnly' => Blocks::TOP_ONLY, 'ui' => $this->app->url('/assets/admin-ui.css?v=' . EASYCMS_VERSION), 'links' => $links, 'media' => (object) $media, 'path' => $this->prefixOf($e, $lang), 'url' => $this->app->url($c->path($e, $lang)),
             'api' => $this->app->url('/admin/api'), 'preview' => $this->app->url("/admin/preview?id={$e['id']}&lang=$lang"),
         ] + $this->mediaConfig()]);
     }
@@ -321,10 +322,35 @@ final class Admin
 
     private function preview(): Response
     {
+        [$e, $doc, $extra] = $this->shown();
+        return $this->app->renderer()->page($e, $this->lang(), $doc, $extra, 200, true)->with('Cache-Control', 'no-store')->with('X-Robots-Tag', 'noindex');
+    }
+
+    /** Baustein mit Skript in der Vorschau, aus dem Entwurf oder einer früheren Version. */
+    private function frame(): Response
+    {
+        if (($type = $this->req->q('type')) !== '') {
+            $this->by->requireAdmin();
+            return $this->app->renderer()->sample($type, $this->app->settings()->defaultLang(), true);
+        }
+        [$e, $doc, $extra] = $this->shown();
+        return $this->app->renderer()->frame($e, $this->lang(), $doc, $this->req->q('block'), true, $extra);
+    }
+
+    /** Was die Vorschau zeigen soll. @return array{0:array,1:array,2:array<string,string>} Seite, Inhalt, Angaben für den Renderer */
+    private function shown(): array
+    {
         $c = $this->app->content();
         $e = $c->entry($this->id()) ?? throw new NotFound(t('Diese Seite gibt es nicht.'));
         $lang = $this->lang();
         $doc = null;
+        $extra = array_filter(['version' => $this->req->q('version'), 'style' => $this->req->q('design')], static fn($x) => $x !== '');
+        if (isset($extra['style'])) {
+            $this->by->requireAdmin();
+            if (!$this->app->settings()->styleExists($extra['style'])) {
+                throw new NotFound(t('Dieses Thema gibt es nicht: %s', $extra['style']));
+            }
+        }
         if ($this->req->q('version') !== '') {
             foreach ($c->versions($e['id'], $lang) as $v) {
                 $doc = $v['id'] === (int) $this->req->q('version') ? $v['doc'] : $doc;
@@ -335,7 +361,7 @@ final class Admin
         if (!$doc) {
             throw new NotFound(t('Diese Version gibt es nicht.'));
         }
-        return $this->app->renderer()->page($e, $lang, $doc, [], 200, true)->with('Cache-Control', 'no-store')->with('X-Robots-Tag', 'noindex');
+        return [$e, $doc, $extra];
     }
 
     private function versions(): Response
@@ -579,13 +605,97 @@ final class Admin
     {
         $d = $this->app->settings()->get('design');
         $logo = $d['logo'] ? $this->app->media()->get($d['logo']) : null;
-        return $this->view('design', t('Design'), ['design' => $d, 'data' => ['media' => (object) ($logo ? [$logo['id'] => $this->mediaInfo($logo)] : []), 'api' => $this->app->url('/admin/api'), 'lang' => $this->app->settings()->defaultLang()] + $this->mediaConfig(), 'home' => $this->app->content()->home()]);
+        return $this->view('design', t('Design'), ['design' => $d, 'data' => ['media' => (object) ($logo ? [$logo['id'] => $this->mediaInfo($logo)] : []), 'api' => $this->app->url('/admin/api'), 'lang' => $this->app->settings()->defaultLang()] + $this->mediaConfig(), 'home' => $this->app->content()->home(), 'themes' => $this->app->custom()->all('theme')]);
     }
 
     private function designSave(): Response
     {
-        $design = ['style' => $this->req->str('style'), 'accent' => $this->req->str('accent'), 'font' => $this->req->str('font'), 'logo' => $this->req->str('logo')];
+        $design = ['style' => $this->req->str('style'), 'logo' => $this->req->str('logo')];
+        if (in_array($design['style'], Settings::STYLES, true)) {
+            $design += ['accent' => $this->req->str('accent'), 'font' => $this->req->str('font')];
+        }
         return $this->attempt(fn() => $this->app->settings()->update(['design' => $design], $this->by), '/design', t('Das neue Design ist online.'));
+    }
+
+    private function theme(array $given = [], string $error = ''): Response
+    {
+        $key = $this->req->str('theme') ?: $this->req->q('theme');
+        $theme = $given + $this->app->custom()->need('theme', $key);
+        return $this->view('theme', $theme['name'], ['key' => $key, 'theme' => $theme, 'error' => $error, 'active' => $this->app->settings()->get('design')['style'] === $key, 'home' => $this->app->content()->home(),
+            'data' => ['api' => $this->app->url('/admin/api')]], $error === '' ? 200 : 422);
+    }
+
+    /** @return array<string,mixed> */
+    private function themeForm(): array
+    {
+        $out = [];
+        foreach (['name', 'base', 'accent', 'font', 'heading_font', ...array_keys(Theme::SIZES)] as $k) {
+            $out[$k] = $this->req->str($k);
+        }
+        $colors = $this->req->post['colors'] ?? [];
+        $out['colors'] = array_map(static fn($c) => is_string($c) ? $c : '', is_array($colors) ? array_intersect_key($colors, array_flip(Theme::COLORS)) : []);
+        return $out + ($this->req->str('drop_css') !== '' ? ['css' => ''] : []);
+    }
+
+    private function themeNew(): Response
+    {
+        $d = $this->app->settings()->get('design');
+        $own = $this->app->custom()->theme($d['style']);
+        $r = $this->app->custom()->saveTheme(null, $own ? ['name' => t('Eigenes Thema')] + $own : Theme::from($d, t('Eigenes Thema')), $this->by);
+        return $this->to('/theme?theme=' . $r['key']);
+    }
+
+    private function themeSave(): Response
+    {
+        $form = $this->themeForm();
+        $key = $this->req->str('theme');
+        try {
+            $this->app->custom()->saveTheme($key, $form, $this->by);
+        } catch (InvalidInput $e) {
+            return $this->theme($form, (string) preg_replace('/ \[\w+\]/', '', $e->getMessage()));
+        }
+        if ($this->req->str('apply') !== '') {
+            $this->app->settings()->update(['design' => ['style' => $key]], $this->by);
+            return $this->to("/theme?theme=$key", t('Dieses Thema ist jetzt online.'));
+        }
+        return $this->to("/theme?theme=$key", t('Gespeichert.'));
+    }
+
+    private function themeDelete(): Response
+    {
+        return $this->attempt(fn() => $this->app->custom()->delete('theme', $this->req->str('theme'), $this->by), '/design', t('Gelöscht.'));
+    }
+
+    /** Werte für die Vorschau, während jemand am Thema dreht. */
+    private function apiTheme(): Response
+    {
+        $in = $this->req->json() ?? [];
+        $look = Theme::look(['style' => ''], Theme::check(is_array($in['theme'] ?? null) ? array_filter($in['theme'], static fn($x) => is_string($x) || is_array($x)) : []));
+        return Response::json(['vars' => $look['vars'] + $look['sizes'], 'class' => "style-{$look['base']} font-{$look['font']}", 'scheme' => $look['scheme']]);
+    }
+
+    // ---- Eigene Bausteine -------------------------------------------------------------------
+
+    private function blocks(): Response
+    {
+        $c = $this->app->custom();
+        $types = [];
+        foreach ($c->all('block') as $key => $b) {
+            $types[$key] = $b + ['used' => $c->usedIn($key)];
+        }
+        return $this->view('blocks', t('Eigene Bausteine'), ['types' => $types]);
+    }
+
+    private function blockPreview(): Response
+    {
+        $type = $this->req->q('type');
+        $this->app->custom()->need('block', $type);
+        return $this->app->renderer()->sample($type, $this->app->settings()->defaultLang(), false)->with('Cache-Control', 'no-store')->with('X-Robots-Tag', 'noindex');
+    }
+
+    private function blockDelete(): Response
+    {
+        return $this->attempt(fn() => $this->app->custom()->delete('block', $this->req->str('type'), $this->by), '/blocks', t('Gelöscht.'));
     }
 
     private function settings(string $error = '', int $status = 200): Response

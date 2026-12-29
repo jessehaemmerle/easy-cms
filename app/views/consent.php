@@ -6,7 +6,7 @@
   <div><h2><?= e(t('Claude kann dann')) ?></h2><ul>
     <li><?= e(t('Seiten und Beiträge lesen, anlegen, ändern und direkt veröffentlichen')) ?></li>
     <li><?= e(t('Bilder übernehmen und beschreiben')) ?></li>
-    <?php if ($user['role'] === 'admin'): ?><li><?= e(t('Name, Fußzeile und Design ändern')) ?></li><?php endif ?>
+    <?php if ($user['role'] === 'admin'): ?><li><?= e(t('Name, Fußzeile und Design ändern')) ?></li><li><?= e(t('eigene Themen gestalten und eigene Bausteine bauen, auch mit Skripten')) ?></li><?php endif ?>
   </ul></div>
   <div><h2><?= e(t('Claude kann nicht')) ?></h2><ul>
     <li><?= e(t('Nachrichten aus dem Kontaktformular lesen')) ?></li>

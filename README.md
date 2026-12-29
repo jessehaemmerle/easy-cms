@@ -2,9 +2,9 @@
 
 Einfaches CMS für die Erstellung von Webseiten mit KI-Assistent. Es läuft auf normalem Webhosting: Dateien hochladen, Adresse im Browser öffnen, fünf Felder ausfüllen.
 
-- **Seiten aus Bausteinen:** links ausfüllen, rechts die Live-Vorschau. Gespeichert wird laufend als Entwurf, online geht es mit „Veröffentlichen“.
-- **Claude arbeitet mit:** Du verbindest dein Claude-Konto und sagst im Chat, was sich ändern soll. Claude veröffentlicht direkt, jede Änderung lässt sich zurücknehmen.
-- **Dazu:** Beiträge, Kontaktformular, mehrere Benutzer mit Rollen, mehrsprachige Website, Mediathek, vier Stile, Versionen, Papierkorb und Sicherung.
+- **Seiten aus Bausteinen:** Du schreibst direkt auf der Seite und ziehst Bausteine an ihren Platz, auch nebeneinander in Spalten. Wer lieber Felder ausfüllt, schaltet auf „Formular“ um. Gespeichert wird laufend als Entwurf, online geht es mit „Veröffentlichen“.
+- **Claude arbeitet mit:** Du verbindest dein Claude-Konto und sagst im Chat, was sich ändern soll. Claude veröffentlicht direkt, jede Änderung lässt sich zurücknehmen. Auch eigene Themen und Bausteine baut Claude dir.
+- **Dazu:** Beiträge, Kontaktformular, mehrere Benutzer mit Rollen, mehrsprachige Website, Mediathek, vier Stile und eigene Themen, Versionen, Papierkorb und Sicherung.
 - **Admin-Bereich** auf Deutsch oder Englisch.
 
 ## Was der Webspace braucht
@@ -40,12 +40,24 @@ claude mcp add --transport http meine-website https://deine-domain.de/mcp
 
 Klappt etwas nicht, zeigt **Claude → Verbindung testen**, woran es liegt.
 
-**Was Claude darf:** Claude handelt mit den Rechten der Person, die verbunden hat. Bei Redakteuren sind das Seiten, Beiträge und Bilder, bei Administratoren auch Name, Fußzeile und Design. Nachrichten, Benutzer, Passwörter und endgültiges Löschen bleiben immer Menschen vorbehalten. Es ist kein API-Schlüssel nötig, und auf deinem Webspace liegt kein Zugang zu deinem Claude-Konto.
+**Was Claude darf:** Claude handelt mit den Rechten der Person, die verbunden hat. Bei Redakteuren sind das Seiten, Beiträge und Bilder, bei Administratoren auch Name, Fußzeile, Design, Themen und eigene Bausteine. Nachrichten, Benutzer, Passwörter und endgültiges Löschen bleiben immer Menschen vorbehalten. Es ist kein API-Schlüssel nötig, und auf deinem Webspace liegt kein Zugang zu deinem Claude-Konto.
+
+## Der Seiteneditor
+
+- Text anklicken und schreiben. Bei längeren Texten erscheint eine Leiste für Fett, Listen, Links und Tabellen.
+- Bausteine am Griff ziehen oder aus der Liste links auf die Seite. Was sich nicht auf der Seite schreiben lässt, zum Beispiel Anordnung oder Linkziel, steht links beim ausgewählten Baustein.
+- Mit der Tastatur: Tab wählt einen Baustein, Eingabe schreibt, Escape geht zurück, Alt mit ↑ oder ↓ verschiebt, Entf löscht, Strg+Z macht rückgängig. Beim Schreiben setzt Strg+K einen Link, Alt+F10 springt in die Leiste, Tab geht zum nächsten Text des Bausteins.
+
+## Eigene Themen und Bausteine
+
+Als Administrator kannst du Claude zum Beispiel schreiben: „Gestalte mir ein Thema in Dunkelgrün und Creme“ oder „Bau einen Baustein für unsere Preisliste“. Ein neues Thema geht erst online, wenn du oder Claude es übernimmt. Themen kannst du unter **Design** auch von Hand anlegen und ändern. Eigene Bausteine stehen im Editor neben den mitgelieferten; unter **Eigene Bausteine** siehst du, wo sie benutzt werden und welcher Code darin steckt.
+
+Ein Baustein darf ein Skript enthalten, etwa für einen Preisrechner. Es läuft in einem abgeschlossenen Rahmen: ohne Zugriff auf die Website, auf Cookies und Anmeldungen und ohne Verbindung ins Internet. Die Sperre fürs Internet ist nur in Browsern lückenlos, die „Trusted Types“ kennen (Chrome und Edge seit Jahren, andere erst in neueren Versionen).
 
 ## Aktualisieren
 
 1. Lade unter **Einstellungen → Sicherung** eine Sicherung herunter.
-2. Ersetze per FTP `index.php`, `.htaccess`, `.user.ini` und die Ordner `app` und `assets`. Lass `data` und `uploads` unangetastet.
+2. Ersetze per FTP `index.php`, `.htaccess`, `.user.ini` und die Ordner `app` und `assets`. Lass `data` und `uploads` unangetastet. Die Datenbank passt sich beim nächsten Aufruf von selbst an.
 
 ## Sichern und zurückspielen
 
@@ -81,7 +93,7 @@ Durchlauf im Browser (braucht Node und Playwright):
 node tests/e2e/run.js
 ```
 
-`bin/build-release.sh` baut das ZIP aus dem letzten Commit. Ein Tag wie `v1.0.0` veröffentlicht es über GitHub Actions als Release.
+`bin/build-release.sh` baut das ZIP aus dem letzten Commit. Ein Tag wie `v1.1.0` veröffentlicht es über GitHub Actions als Release.
 
 ## Lizenz
 

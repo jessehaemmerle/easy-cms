@@ -15,6 +15,8 @@
   <li><p><?= e(t('Schreib Claude im Chat zum Beispiel:')) ?></p><ul class="say">
     <li><?= e(t('„Ändere auf %s die Öffnungszeiten: samstags jetzt bis 14 Uhr.“', $name)) ?></li>
     <li><?= e(t('„Schreib auf %s einen Beitrag über unser Sommerfest am 12. Juli.“', $name)) ?></li>
+    <li><?= e(t('„Gestalte mir ein eigenes Thema in Dunkelgrün und Creme.“')) ?></li>
+    <li><?= e(t('„Bau einen Baustein für unsere Öffnungszeiten.“')) ?></li>
     <li><?= e(t('„Mach die letzte Änderung auf %s rückgängig.“', $name)) ?></li></ul></li>
 </ol>
 <p class="help"><?= e(t('Im kostenlosen Claude-Tarif ist ein eigener Konnektor möglich. In Team- und Enterprise-Tarifen fügt ihn zuerst ein Inhaber der Organisation hinzu.')) ?></p></section>

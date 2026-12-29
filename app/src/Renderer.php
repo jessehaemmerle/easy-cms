@@ -146,7 +146,7 @@ final class Renderer
             ? '/admin/frame?' . http_build_query(['id' => $entry, 'lang' => $this->lang, 'block' => $b['id']] + array_filter(['version' => $this->extra['version'] ?? '', 'design' => $this->extra['style'] ?? ''])
                 + ['v' => substr(md5(Util::json([$b, $schema])), 0, 8)])
             : "/block-frame/$entry/{$this->lang}/{$b['id']}");
-        return '<iframe sandbox="allow-scripts" class="own-frame" title="' . e($schema['label']) . '" data-links="' . e(Util::json(array_keys($links))) . '" src="' . e($this->app->url($src)) . '"></iframe>';
+        return '<iframe sandbox="allow-scripts" class="own-frame" title="' . e($schema['label']) . '" data-links="' . e(Util::json(isset($this->extra['sample']) ? [] : array_keys($links))) . '" src="' . e($this->app->url($src)) . '"></iframe>';
     }
 
     /** @param array<string,true> $links sammelt alle Ziele, die der Baustein öffnen darf */
@@ -211,7 +211,7 @@ final class Renderer
             'fonts' => (string) preg_replace('~url\(fonts/~', 'url(' . $this->app->url('/block-frame/font/'), (string) file_get_contents($this->app->root . '/assets/fonts.css')),
         ]);
         return (new Response($html))->with('Cache-Control', $preview ? 'no-store' : 'no-cache')->with('X-DNS-Prefetch-Control', 'off')->with('X-Robots-Tag', 'noindex')->with('Referrer-Policy', 'no-referrer')
-            ->with('Content-Security-Policy', "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; webrtc 'block'");
+            ->with('Content-Security-Policy', "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; worker-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; require-trusted-types-for 'script'; trusted-types default");
     }
 
     /** Eine Baustein-Art mit Beispielinhalt, für die Übersicht im Admin-Bereich. */

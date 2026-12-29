@@ -1,6 +1,7 @@
 'use strict';
-// Baustein-Editor: links Formulare, rechts die Vorschau. Gespeichert wird laufend als Entwurf.
-(() => {
+// Editor, erster Teil: Inhalt, Speichern, Verlauf, Felder und die Ansicht „Formular“. Gespeichert wird laufend als
+// Entwurf. Die Ansicht „Seite“ steht in admin-page.js und benutzt, was hier am Ende zurückgegeben wird.
+const Editor = (() => {
   const root = document.querySelector('[data-editor]');
   const D = readJson('data');
   const { doc, schema, media } = D;
@@ -10,11 +11,12 @@
   const stateEl = root.querySelector('.save-state');
   const publishBtn = root.querySelector('[data-publish]');
   const conflictEl = root.querySelector('.conflict');
-  let openId = null;
+  const E = { root, D, doc, schema, media, frame, panel, openId: null, mode: 'form', page: null };
+  const topOnly = new Set(D.topOnly);
   let autoSlug = D.autoSlug;
 
   // ---- Speichern -------------------------------------------------------------------------
-  let dirty = false, running = null, timer = null, blocked = false;
+  let lastHtml, dirty = false, running = null, timer = null, blocked = false;
 
   const say = (text, error = false) => { stateEl.textContent = text; stateEl.classList.toggle('is-error', error); };
 
@@ -26,7 +28,64 @@
     publishBtn.disabled = D.status === 'live' && !dirty;
   }
 
+  // ---- Verlauf ---------------------------------------------------------------------------
+  const past = [], future = [];
+  let now = JSON.stringify(doc), typing = null;
+  const undoBtn = root.querySelector('[data-undo]'), redoBtn = root.querySelector('[data-redo]');
+  const showHistory = () => { undoBtn.disabled = past.length === 0; redoBtn.disabled = future.length === 0; };
+
+  /** Merkt sich den Stand vor der Änderung. Tippen im selben Feld zählt ohne Pause als ein Schritt. */
+  function remember(isTyping) {
+    const next = JSON.stringify(doc);
+    if (next === now) return;
+    const where = isTyping ? (document.activeElement === frame ? E.page?.active() : document.activeElement) : null;
+    if (!(where && typing && typing.where === where && Date.now() - typing.at < 1200)) {
+      past.push(now);
+      if (past.length > 100) past.shift();
+    }
+    typing = where && { where, at: Date.now() };
+    future.length = 0;
+    now = next;
+    showHistory();
+  }
+
+  function travel(from, to) {
+    if (from.length === 0) return;
+    E.page?.leave();
+    to.push(now);
+    now = from.pop();
+    typing = null;
+    const { slug } = doc;
+    Object.assign(doc, JSON.parse(now));
+    if (autoSlug) doc.slug = slug;
+    if (E.openId && !locate(E.openId)) E.openId = null;
+    showHistory();
+    fill();
+    render();
+    E.page?.arrange();
+    mark(false);
+    touch(0);
+  }
+  const undo = () => travel(past, future);
+  const redo = () => travel(future, past);
+  undoBtn.addEventListener('click', undo);
+  redoBtn.addEventListener('click', redo);
+  /** Strg+Z und Strg+Umschalt+Z. In Eingabefeldern bleibt es beim Verhalten des Browsers. */
+  function shortcut(e) {
+    const k = e.key.toLowerCase();
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || !['z', 'y'].includes(k) || document.querySelector('dialog[open]')) return;
+    if (e.target.ownerDocument === document && e.target.closest('input:not([type=checkbox]),textarea,[contenteditable]')) return;
+    e.preventDefault();
+    if (k === 'y' || e.shiftKey) redo(); else undo();
+  }
+  document.addEventListener('keydown', shortcut);
+
   function changed(wait = 600) {
+    remember(wait === 600);
+    touch(wait);
+  }
+
+  function touch(wait) {
     dirty = true;
     publishBtn.disabled = false;
     if (blocked) return;
@@ -45,9 +104,9 @@
       .then((r) => {
         D.version = r.version;
         D.status = r.status;
-        if (doc.slug !== r.slug && (autoSlug || doc.slug === '')) { doc.slug = r.slug; const f = panel.querySelector('.slug-input'); if (f && f !== document.activeElement) f.value = r.slug; }
-        draw(r.html);
-        if (!dirty) { say(T('Entwurf gespeichert')); }
+        if (doc.slug !== r.slug && (autoSlug || doc.slug === '')) { doc.slug = r.slug; if (!dirty) now = JSON.stringify(doc); const f = panel.querySelector('.slug-input'); if (f && f !== document.activeElement) f.value = r.slug; }
+        lastHtml = r.html;
+        if (!dirty) { draw(r.html); say(T('Entwurf gespeichert')); }
         showStatus();
         return true;
       }, (e) => {
@@ -100,16 +159,54 @@
   function draw(html) {
     const main = frame.contentDocument?.getElementById('main');
     if (!main || html === undefined) return;
-    main.innerHTML = html; // vom Server aus geprüften Bausteinen erzeugt; Skripte sperrt die Inhaltsrichtlinie
+    const fresh = frame.contentDocument.createElement('template');
+    fresh.innerHTML = html; // vom Server aus geprüften Bausteinen erzeugt; Skripte sperrt die Inhaltsrichtlinie
+    const focused = frame.contentDocument.activeElement?.dataset?.block;
+    sync(main, fresh.content);
     mark(false);
+    const again = focused && find(focused);
+    if (again && frame.contentDocument.activeElement !== again && document.activeElement === frame) again.focus({ preventScroll: true });
+    E.page?.drawn();
+  }
+  const find = (id) => frame.contentDocument?.querySelector(`[data-block="${id}"]`);
+
+  /** HTML, aus dem ein Element entstand. Was gleich blieb, bleibt stehen: Nichts flackert, und eigene Skripte laufen weiter. */
+  const source = new WeakMap();
+  const keyOf = (el) => el.dataset.block || el.className.split(' ')[0];
+  function adopt(el) {
+    [el, ...el.querySelectorAll('[data-block]')].forEach((x) => source.set(x, x.outerHTML));
+    E.page?.decorate(el);
+  }
+  function sync(old, fresh) {
+    const have = new Map([...old.children].map((c) => [keyOf(c), c]));
+    let at = old.firstElementChild;
+    for (const n of [...fresh.children]) {
+      const o = have.get(keyOf(n));
+      have.delete(keyOf(n));
+      let use = o;
+      if (o?.dataset.type === 'columns' && o.children.length === n.children.length) {
+        o.className = n.className;
+        [...n.children].forEach((c, i) => sync(o.children[i], c));
+      } else if (!o || (source.get(o) !== n.outerHTML && !E.page?.busy(o))) {
+        use = n;
+        if (o === at && o) at = o.nextElementSibling;
+        o?.remove();
+        old.insertBefore(use, at);
+        adopt(use);
+        continue;
+      }
+      if (use === at) at = at.nextElementSibling; else old.insertBefore(use, at);
+    }
+    have.forEach((x) => x.remove());
   }
 
   function mark(scroll) {
     const page = frame.contentDocument;
     page?.querySelectorAll('.is-selected').forEach((x) => x.classList.remove('is-selected'));
-    const el = openId && page?.querySelector(`[data-block="${openId}"]`);
+    const el = E.openId && find(E.openId);
+    if (el) el.classList.add('is-selected');
+    E.page?.place();
     if (!el) return;
-    el.classList.add('is-selected');
     if (scroll) el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }
 
@@ -117,7 +214,11 @@
     const page = frame.contentDocument;
     if (!page?.getElementById('main') || page.documentElement.dataset.wired) return;
     page.documentElement.dataset.wired = '1';
+    [...page.getElementById('main').children].forEach(adopt);
+    page.addEventListener('keydown', shortcut);
+    E.page?.wire(page);
     page.addEventListener('click', (e) => {
+      if (E.mode === 'page') return;
       const block = e.target.closest('[data-block]');
       if (e.target.closest('a,button,summary') || block) e.preventDefault();
       if (block) { showPane('blocks'); open(block.dataset.block, true); } else if (e.target.closest('.page-head')) { showPane('blocks'); panel.querySelector('.title-input').focus(); }
@@ -125,8 +226,6 @@
     page.addEventListener('submit', (e) => e.preventDefault(), true);
     mark(false);
   }
-  frame.addEventListener('load', wire);
-  if (frame.contentDocument?.readyState === 'complete') wire();
 
   root.querySelectorAll('[data-device]').forEach((b) => b.addEventListener('click', () => {
     root.querySelector('.stage').classList.toggle('is-phone', b.dataset.device === 'phone');
@@ -186,13 +285,21 @@
   function richField(label, value, onChange) {
     const area = h('div', { class: 'rich', contenteditable: 'true', role: 'textbox', 'aria-multiline': 'true', 'aria-label': label });
     area.innerHTML = value; // vom Server bereinigt
+    const { buttons } = richTools(area, onChange);
+    return h('div', { class: 'rich-box' }, h('span', { class: 'label' }, label), h('div', { class: 'rich-tools', role: 'group', 'aria-label': T('Formatierung') }, buttons), area);
+  }
+
+  /** Macht aus einem beschreibbaren Element ein Textfeld mit Formatierung, im Formular wie auf der Seite. */
+  function richTools(area, onChange) {
+    const page = area.ownerDocument;
+    const getSelection = () => page.getSelection();
     const update = () => onChange(area.innerHTML === '<br>' || (area.textContent.trim() === '' && !area.querySelector('table')) ? '' : area.innerHTML);
-    const run = (cmd, arg) => { area.focus(); document.execCommand('styleWithCSS', false, false); document.execCommand(cmd, false, arg); update(); reflect(); };
+    const run = (cmd, arg) => { area.focus(); page.execCommand('styleWithCSS', false, false); page.execCommand(cmd, false, arg); update(); reflect(); };
     const inTag = (tag) => { let n = getSelection().anchorNode; while (n && n !== area) { if (n.tagName === tag) return n; n = n.parentNode; } return null; };
     const block = (tag) => () => run('formatBlock', inTag(tag.toUpperCase()) ? 'p' : tag);
     const tools = [
-      [T('Fett'), h('b', {}, T('Fett')[0]), () => run('bold'), () => document.queryCommandState('bold')],
-      [T('Kursiv'), h('i', {}, T('Kursiv')[0]), () => run('italic'), () => document.queryCommandState('italic')],
+      [T('Fett'), h('b', {}, T('Fett')[0]), () => run('bold'), () => page.queryCommandState('bold')],
+      [T('Kursiv'), h('i', {}, T('Kursiv')[0]), () => run('italic'), () => page.queryCommandState('italic')],
       [T('Überschrift'), T('Überschrift'), block('h2'), () => !!inTag('H2')],
       [T('Zwischenüberschrift'), T('Kleine Überschrift'), block('h3'), () => !!inTag('H3')],
       [T('Liste mit Punkten'), T('• Liste'), () => run('insertUnorderedList'), () => !!inTag('UL')],
@@ -209,16 +316,18 @@
       const old = inTag('A');
       const range = sel.getRangeAt(0).cloneRange();
       if (old) range.selectNodeContents(old);
-      let target = old?.getAttribute('href') || '';
+      let target = old?.dataset.href || old?.getAttribute('href') || '';
       const words = h('input', { value: range.toString() });
       const set = () => {
         document.activeElement?.blur(); // freie Adresse übernehmen
         d.close();
+        page.defaultView.focus();
         area.focus();
         sel.removeAllRanges();
         sel.addRange(range);
         if (old && !target) { run('unlink'); return; }
         if (!target) return;
+        old?.removeAttribute('data-href');
         const same = range.toString() !== '' && words.value === range.toString();
         if (same) { run('createLink', target); return; } // behält Fettschrift und Ähnliches
         const a = h('a', { href: target }, words.value.trim() || target);
@@ -226,9 +335,10 @@
       };
       const d = Cms.dialog(T('Link'), h('div', { class: 'stack' }, h('label', {}, T('Text des Links'), words), linkField(T('Wohin führt er?'), target, (v) => { target = v; }),
         h('div', { class: 'row' }, h('button', { type: 'button', class: 'button', onclick: set }, T('Übernehmen')))), true);
+      d.addEventListener('close', () => { page.defaultView.focus(); area.focus(); });
     }
 
-    document.execCommand('defaultParagraphSeparator', false, 'p');
+    page.execCommand('defaultParagraphSeparator', false, 'p');
     area.addEventListener('input', update);
     area.addEventListener('keyup', reflect);
     area.addEventListener('mouseup', reflect);
@@ -236,10 +346,10 @@
     area.addEventListener('paste', (e) => {
       e.preventDefault();
       const html = e.clipboardData.getData('text/html');
-      if (html) { document.execCommand('insertHTML', false, tidy(html)); return; }
+      if (html) { page.execCommand('insertHTML', false, tidy(html)); return; }
       const parts = e.clipboardData.getData('text/plain').split(/\r?\n\s*\r?\n/);
       const esc = (s) => h('i', {}, s).innerHTML.replace(/\r?\n/g, '<br>');
-      document.execCommand('insertHTML', false, parts.length > 1 ? parts.map((p) => `<p>${esc(p)}</p>`).join('') : esc(parts[0]));
+      page.execCommand('insertHTML', false, parts.length > 1 ? parts.map((p) => `<p>${esc(p)}</p>`).join('') : esc(parts[0]));
     });
     area.addEventListener('drop', (e) => e.preventDefault());
     area.addEventListener('keydown', (e) => {
@@ -258,7 +368,7 @@
       getSelection().collapse(next, 0);
       update();
     });
-    return h('div', { class: 'rich-box' }, h('span', { class: 'label' }, label), h('div', { class: 'rich-tools', role: 'group', 'aria-label': T('Formatierung') }, buttons), area);
+    return { buttons, reflect, askLink };
   }
 
   function field(def, data, name) {
@@ -297,6 +407,9 @@
         show();
         return h('div', {}, h('span', { class: 'label' }, def.label), box);
       }
+      case 'columns':
+        return h('div', { class: 'stack' }, labelled(T('Zahl der Spalten'), h('select', { onchange: (e) => setColumns(data, Number(e.target.value)) }, [2, 3, 4].map((n) => h('option', { value: n, selected: v.length === n }, String(n))))),
+          E.mode === 'page' ? null : v.map((list, n) => h('div', { class: 'col-cards', role: 'group', 'aria-label': T('Spalte %s', n + 1) }, h('span', { class: 'label' }, T('Spalte %s', n + 1)), cards(list, { parent: data.id, col: n }))));
       case 'items': {
         const box = h('div', { class: 'items' });
         const show = (focus) => {
@@ -305,7 +418,7 @@
             h('div', { class: 'item-head' }, h('strong', {}, `${def.item_label} ${i + 1}`), h('span', {},
               h('button', { type: 'button', class: 'icon', disabled: i === 0, 'aria-label': T('%s nach oben', `${def.item_label} ${i + 1}`), onclick: () => { list.splice(i - 1, 0, ...list.splice(i, 1)); changed(0); show(); } }, '↑'),
               h('button', { type: 'button', class: 'icon', disabled: i === list.length - 1, 'aria-label': T('%s nach unten', `${def.item_label} ${i + 1}`), onclick: () => { list.splice(i + 1, 0, ...list.splice(i, 1)); changed(0); show(); } }, '↓'),
-              h('button', { type: 'button', class: 'icon', 'aria-label': T('%s löschen', `${def.item_label} ${i + 1}`), onclick: () => { const [gone] = list.splice(i, 1); changed(0); show(); undoToast(def.item_label, () => { list.splice(i, 0, gone); show(); }); } }, '✕'))),
+              h('button', { type: 'button', class: 'icon', 'aria-label': T('%s löschen', `${def.item_label} ${i + 1}`), onclick: () => { list.splice(i, 1); changed(0); show(); gone(def.item_label); } }, '✕'))),
             Object.entries(def.fields).map(([k, f]) => field(f, item, k)))),
           h('button', { type: 'button', class: 'button is-plain', onclick: () => { list.push({}); changed(0); show(true); } }, T('%s hinzufügen', def.item_label)));
           if (focus) box.querySelector('.item:last-of-type input, .item:last-of-type button')?.focus();
@@ -317,18 +430,88 @@
     return null;
   }
 
+  // ---- Bausteine -------------------------------------------------------------------------
+  const listsOf = (b) => (b.type === 'columns' ? b.columns : []);
+  /** Wo ein Baustein liegt: Liste, Stelle und bei Spalten der umgebende Baustein. */
+  function locate(id) {
+    const index = doc.blocks.findIndex((b) => b.id === id);
+    if (index >= 0) return { block: doc.blocks[index], list: doc.blocks, index, parent: null, col: null };
+    for (const parent of doc.blocks) {
+      for (const [col, list] of listsOf(parent).entries()) {
+        const at = list.findIndex((b) => b.id === id);
+        if (at >= 0) return { block: list[at], list, index: at, parent, col };
+      }
+    }
+    return null;
+  }
+  const listAt = (to) => (to.col === null ? doc.blocks : locate(to.parent).block.columns[to.col]);
+
+  function fresh(type) {
+    const b = { id: newId(), type };
+    Object.entries(schema[type].fields).forEach(([k, f]) => { b[k] = f.type === 'columns' ? [[], []] : f.type === 'items' ? [{}] : f.type === 'images' ? [] : ['image', 'file'].includes(f.type) ? null : f.default ?? ''; });
+    return b;
+  }
+
+  function copy(b) {
+    const c = structuredClone(b);
+    c.id = newId();
+    listsOf(c).flat().forEach((x) => { x.id = newId(); });
+    return c;
+  }
+
+  /** Nach jeder Änderung der Reihenfolge: speichern, Liste und Seite nachziehen. */
+  function reordered() {
+    render();
+    E.page?.arrange();
+    mark(false);
+    changed(0);
+  }
+
+  /** Verschiebt an eine Stelle { parent, col, index }, gezählt mit dem Baustein an seinem alten Platz. */
+  function moveTo(id, to) {
+    const from = locate(id);
+    const list = listAt(to);
+    const index = list === from.list && from.index < to.index ? to.index - 1 : to.index;
+    if (list === from.list && index === from.index) return;
+    from.list.splice(from.index, 1);
+    list.splice(index, 0, from.block);
+    reordered();
+  }
+
+  function insert(b, to) {
+    listAt(to).splice(to.index, 0, b);
+    E.openId = b.id;
+    reordered();
+  }
+
+  function remove(id) {
+    const { list, index, block } = locate(id);
+    list.splice(index, 1);
+    E.openId = null;
+    reordered();
+    gone(schema[block.type].label);
+  }
+
+  const gone = (what) => Cms.toast(T('%s gelöscht. Oben links bringt „Rückgängig“ es zurück.', what));
+
+  /** Zahl der Spalten. Bausteine aus wegfallenden Spalten rücken in die letzte. */
+  function setColumns(b, count) {
+    while (b.columns.length < count) b.columns.push([]);
+    const rest = b.columns.splice(count).flat();
+    b.columns[count - 1].push(...rest);
+    reordered();
+  }
+
+  const kinds = (nested) => Object.entries(schema).filter(([type, s]) => !s.deleted && !(nested && topOnly.has(type)));
+
   // ---- Bausteinliste ---------------------------------------------------------------------
   const newId = () => 'b' + [...crypto.getRandomValues(new Uint8Array(4))].map((x) => x.toString(16).padStart(2, '0')).join('');
   const plain = (html) => new DOMParser().parseFromString(String(html).replace(/</g, ' <'), 'text/html').body.textContent.trim().replace(/\s+/g, ' ');
   const summary = (b) => plain(b.heading || b.title || b.caption || b.text || b.items?.[0]?.title || b.items?.[0]?.question || b.items?.[0]?.label || b.url || '').slice(0, 90);
 
-  function undoToast(what, back) {
-    const t = Cms.toast(T('%s gelöscht.', what), h('button', { type: 'button', onclick: () => { back(); changed(0); t.remove(); } }, T('Rückgängig')));
-  }
-
   function open(id, focus = false) {
-    openId = openId === id && !focus ? null : id;
-    list();
+    E.openId = E.openId === id && !focus ? null : id;
+    render();
     mark(!focus);
     if (focus && id) {
       const card = panel.querySelector(`[data-card="${id}"]`);
@@ -337,62 +520,106 @@
     }
   }
 
-  function add(at) {
-    const d = Cms.dialog(T('Baustein hinzufügen'), h('div', { class: 'kinds' }, Object.entries(schema).map(([type, s]) => h('button', { type: 'button', onclick: () => {
-      const b = { id: newId(), type };
-      Object.entries(s.fields).forEach(([k, f]) => { b[k] = f.type === 'items' ? [{}] : f.type === 'images' ? [] : ['image', 'file'].includes(f.type) ? null : f.default ?? ''; });
-      doc.blocks.splice(at, 0, b);
+  /** Auswahl aller Arten; für Spalten ohne die, die dort nicht hineinpassen. */
+  function add(to, then) {
+    const d = Cms.dialog(T('Baustein hinzufügen'), h('div', { class: 'kinds' }, kinds(to.col !== null).map(([type, s]) => h('button', { type: 'button', onclick: () => {
+      const b = fresh(type);
       d.close();
-      changed(0);
-      open(b.id, true);
+      insert(b, to);
+      then(b.id);
     } }, h('strong', {}, s.label), h('span', {}, s.help)))));
   }
 
-  function move(i, by) {
-    const [b] = doc.blocks.splice(i, 1);
-    doc.blocks.splice(i + by, 0, b);
-    changed(0);
-    list();
-    panel.querySelector(`[data-card="${b.id}"] [data-move="${by}"]:not(:disabled), [data-card="${b.id}"] .card-toggle`)?.focus();
+  function move(id, by) {
+    const { list, index, parent, col } = locate(id);
+    if (!list[index + by]) return false;
+    moveTo(id, { parent: parent?.id, col, index: by > 0 ? index + 2 : index - 1 });
+    return true;
   }
 
   const holder = h('div', { class: 'stack-blocks' });
-  function list() {
+  const contains = (b, id) => b.id === id || listsOf(b).flat().some((x) => x.id === id);
+  function cards(blocks, where) {
     const kids = [];
-    doc.blocks.forEach((b, i) => {
+    const start = (index) => add({ ...where, index }, (id) => open(id, true));
+    blocks.forEach((b, i) => {
       const s = schema[b.type];
-      const on = b.id === openId;
+      const on = contains(b, E.openId);
       const name = T('%s, Baustein %s', s.label, i + 1);
-      kids.push(h('div', { class: 'insert' }, h('button', { type: 'button', 'aria-label': T('Baustein vor „%s“ einfügen', name), title: T('Hier einfügen'), onclick: () => add(i) }, '+')));
+      const step = (by) => () => { move(b.id, by); panel.querySelector(`[data-card="${b.id}"] > .card-head [data-move="${by}"]:not(:disabled), [data-card="${b.id}"] .card-toggle`)?.focus(); };
+      kids.push(h('div', { class: 'insert' }, h('button', { type: 'button', 'aria-label': T('Baustein vor „%s“ einfügen', name), title: T('Hier einfügen'), onclick: () => start(i) }, '+')));
       kids.push(h('div', { class: `card${on ? ' is-open' : ''}`, 'data-card': b.id },
         h('div', { class: 'card-head' },
-          h('button', { type: 'button', class: 'card-toggle', 'aria-expanded': String(on), onclick: () => { open(b.id); panel.querySelector(`[data-card="${b.id}"] .card-toggle`).focus(); } }, h('strong', {}, s.label), h('span', {}, summary(b))),
-          h('button', { type: 'button', class: 'icon', 'data-move': '-1', disabled: i === 0, 'aria-label': T('%s nach oben', name), onclick: () => move(i, -1) }, '↑'),
-          h('button', { type: 'button', class: 'icon', 'data-move': '1', disabled: i === doc.blocks.length - 1, 'aria-label': T('%s nach unten', name), onclick: () => move(i, 1) }, '↓')),
-        on ? h('div', { class: 'card-body' }, Object.entries(s.fields).map(([k, f]) => field(f, b, k)), h('div', { class: 'card-foot' },
-          h('button', { type: 'button', class: 'quiet', onclick: () => { const c = structuredClone(b); c.id = newId(); doc.blocks.splice(i + 1, 0, c); changed(0); open(c.id, true); } }, T('Verdoppeln')),
-          h('button', { type: 'button', class: 'danger', onclick: () => { doc.blocks.splice(i, 1); openId = null; changed(0); list(); undoToast(s.label, () => { doc.blocks.splice(i, 0, b); list(); }); } }, T('Löschen')))) : null));
+          h('button', { type: 'button', class: 'card-toggle', 'aria-expanded': String(on), onclick: () => { if (on) { E.openId = null; render(); mark(false); } else open(b.id); panel.querySelector(`[data-card="${b.id}"] .card-toggle`).focus(); } }, h('strong', {}, s.label), h('span', {}, summary(b))),
+          h('button', { type: 'button', class: 'icon', 'data-move': '-1', disabled: i === 0, 'aria-label': T('%s nach oben', name), onclick: step(-1) }, '↑'),
+          h('button', { type: 'button', class: 'icon', 'data-move': '1', disabled: i === blocks.length - 1, 'aria-label': T('%s nach unten', name), onclick: step(1) }, '↓')),
+        on ? h('div', { class: 'card-body' }, retired(s), Object.entries(s.fields).map(([k, f]) => field(f, b, k)), h('div', { class: 'card-foot' },
+          h('button', { type: 'button', class: 'quiet', onclick: () => { const c = copy(b); insert(c, { ...where, index: i + 1 }); open(c.id, true); } }, T('Verdoppeln')),
+          h('button', { type: 'button', class: 'danger', onclick: () => remove(b.id) }, T('Löschen')))) : null));
     });
-    kids.push(h('button', { type: 'button', class: 'button is-plain add-last', onclick: () => add(doc.blocks.length) }, T('Baustein hinzufügen')));
-    holder.replaceChildren(...kids);
+    kids.push(h('button', { type: 'button', class: `button is-plain${where.col === null ? ' add-last' : ' add-inner'}`, 'aria-label': where.col === null ? false : T('Baustein in Spalte %s hinzufügen', where.col + 1), onclick: () => start(blocks.length) }, T('Baustein hinzufügen')));
+    return kids;
+  }
+  /** Hinweis, wenn es die Art nicht mehr gibt. */
+  const retired = (s) => (s.deleted ? h('p', { class: 'help' }, T('Diese Baustein-Art wurde gelöscht. Vorhandene Bausteine funktionieren weiter.')) : null);
+
+  function render() {
+    if (E.mode === 'page') E.page.side(); else holder.replaceChildren(...cards(doc.blocks, { col: null }));
   }
   holder.addEventListener('input', () => {
-    const b = doc.blocks.find((x) => x.id === openId);
+    const b = locate(E.openId)?.block;
     const s = b && panel.querySelector(`[data-card="${b.id}"] .card-toggle span`);
     if (s) s.textContent = summary(b);
   });
 
   // ---- Angaben zur Seite -----------------------------------------------------------------
   const slug = h('input', { class: 'slug-input', value: doc.slug, maxlength: 100, onchange: (e) => { doc.slug = e.target.value.trim(); autoSlug = doc.slug === '' && D.status === 'draft'; changed(0); } });
-  panel.append(h('div', { class: 'page-fields' },
-    h('label', {}, T('Titel'), h('input', { class: 'title-input', value: doc.title, maxlength: 200, oninput: (e) => { doc.title = e.target.value; changed(); } })),
+  const title = h('input', { class: 'title-input', value: doc.title, maxlength: 200, oninput: (e) => { doc.title = e.target.value; changed(); } });
+  const about = h('div', { class: 'page-fields' });
+  /** Zeichnet die Angaben neu, zum Beispiel nach „Rückgängig“. */
+  function fill() {
+    title.value = doc.title;
+    slug.value = doc.slug;
+    about.replaceChildren(...[h('label', {}, T('Titel'), title),
     D.type === 'post' ? h('label', {}, T('Datum'), h('input', { type: 'date', value: doc.date, onchange: (e) => { doc.date = e.target.value; changed(0); } })) : null,
-    h('details', {}, h('summary', {}, T('Adresse, Beschreibung und Vorschaubild')), h('div', {},
+    h('details', { open: about.querySelector('details')?.open }, h('summary', {}, T('Adresse, Beschreibung und Vorschaubild')), h('div', {},
       D.home ? null : h('div', {}, h('label', {}, T('Adresse'), h('span', { class: 'addr' }, h('span', { title: D.path }, D.path), slug)), h('p', { class: 'help' }, T('Alte Adressen leiten nach einer Änderung automatisch weiter.'))),
       labelled(T('Kurzbeschreibung'), h('textarea', { rows: 3, maxlength: 500, value: doc.description, oninput: (e) => { doc.description = e.target.value; changed(); } }), T('Erscheint in Suchmaschinen und beim Teilen. Ein bis zwei Sätze reichen.')),
-      h('div', {}, h('span', { class: 'label' }, D.type === 'post' ? T('Titelbild') : T('Vorschaubild beim Teilen')), Cms.imageField(doc.image, media, D, (id) => { doc.image = id; changed(0); }))))), holder);
-  if (doc.blocks.length === 1 && summary(doc.blocks[0]) === '') openId = doc.blocks[0].id; // neue Seite: gleich losschreiben
-  list();
-  showStatus();
-  say(D.status === 'live' ? T('Alles gespeichert') : T('Entwurf gespeichert'));
+      h('div', {}, h('span', { class: 'label' }, D.type === 'post' ? T('Titelbild') : T('Vorschaubild beim Teilen')), Cms.imageField(doc.image, media, D, (id) => { doc.image = id; changed(0); }))))].filter(Boolean));
+  }
+  fill();
+  if (doc.blocks.length === 1 && summary(doc.blocks[0]) === '') E.openId = doc.blocks[0].id; // neue Seite: gleich losschreiben
+
+  // ---- Ansichten „Seite“ und „Formular“ --------------------------------------------------
+  function setMode(mode) {
+    E.page?.leave();
+    E.mode = mode;
+    root.classList.toggle('is-page-mode', mode === 'page');
+    root.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.mode === mode));
+    root.querySelectorAll('[data-only]').forEach((x) => { x.hidden = x.dataset.only !== mode; });
+    if (mode === 'page') E.page.enter(); else { panel.replaceChildren(about, holder); E.page?.exit(); }
+    render();
+    mark(true);
+  }
+
+  /** Startet den Editor, sobald auch admin-page.js geladen ist. */
+  function start(page) {
+    E.page = page;
+    frame.addEventListener('load', wire);
+    let mode = 'page';
+    try { mode = localStorage.getItem('easycms-editor') === 'form' ? 'form' : 'page'; } catch { /* Speicher gesperrt */ }
+    root.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => {
+      try { localStorage.setItem('easycms-editor', b.dataset.mode); } catch { /* dann eben nicht */ }
+      setMode(b.dataset.mode);
+    }));
+    setMode(mode);
+    showPane(mode === 'page' ? 'stage' : 'blocks');
+    if (frame.contentDocument?.readyState === 'complete') wire();
+    showHistory();
+    showStatus();
+    say(D.status === 'live' ? T('Alles gespeichert') : T('Entwurf gespeichert'));
+  }
+
+  return Object.assign(E, { start, about, title, changed, render, mark, locate, find, fresh, copy, insert, moveTo, move, remove, add, kinds, topOnly, field, retired, richTools, labelled, showPane,
+    redraw: () => { if (!dirty && !running) draw(lastHtml); } });
 })();

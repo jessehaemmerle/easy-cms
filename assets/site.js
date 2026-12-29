@@ -29,5 +29,5 @@ addEventListener('message', (e) => {
   if (!frame) return;
   if (typeof msg.height === 'number' && msg.height >= 0) frame.style.height = `${Math.min(Math.ceil(msg.height), 6000)}px`;
   if (typeof msg.open === 'string' && !document.documentElement.classList.contains('is-preview')
-    && JSON.parse(frame.dataset.links || '[]').includes(msg.open) && (!navigator.userActivation || navigator.userActivation.isActive)) location.assign(msg.open);
+    && JSON.parse(frame.dataset.links || '[]').includes(msg.open) && document.activeElement === frame && (!navigator.userActivation || navigator.userActivation.isActive)) location.assign(msg.open);
 });

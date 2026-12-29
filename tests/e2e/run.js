@@ -88,6 +88,7 @@ function png(w, h2, [r, g, b]) {
 
   await step('Startseite ändern und veröffentlichen', async () => {
     await page.getByRole('link', { name: 'Startseite bearbeiten' }).click();
+    await page.getByRole('button', { name: 'Formular', exact: true }).click(); // merkt sich der Browser für die nächsten Schritte
     const frame = page.frameLocator('.stage iframe');
     await frame.locator('h1').first().click();
     const heading = page.locator('.card.is-open').getByLabel('Überschrift', { exact: true });
@@ -147,6 +148,126 @@ function png(w, h2, [r, g, b]) {
     assert.ok(await visitor.locator('main img').evaluate((i) => i.complete && i.naturalWidth > 0), 'Bild lädt');
     await visitor.getByRole('navigation').first().getByRole('link', { name: 'Unsere Brote' }).waitFor();
     await shot('08-neue-seite', visitor, true);
+  });
+
+  // Bausteine auf der Seite, von oben nach unten, ohne die in Spalten
+  const order = () => page.frameLocator('.stage iframe').locator('main > [data-block]').evaluateAll((l) => l.map((x) => x.dataset.type));
+  const cols = () => page.frameLocator('.stage iframe').locator('.col').evaluateAll((l) => l.map((c) => [...c.querySelectorAll(':scope > [data-block]')].map((x) => x.dataset.type)));
+  const settle = async () => { await saved(); await page.waitForTimeout(80); };
+  /** Zieht mit der Maus, in Schritten wie eine Hand. */
+  const drag = async (from, to, dy = 0) => {
+    const a = await from.boundingBox(); const b = await to.boundingBox();
+    await page.mouse.move(a.x + 12, a.y + a.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(a.x + 30, a.y + a.height / 2 + 12, { steps: 3 });
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2 + dy, { steps: 12 });
+    await page.mouse.up();
+  };
+
+  await step('Seiteneditor: schreiben, ziehen, Spalten, rückgängig', async () => {
+    await page.goto(base + '/admin/pages');
+    await page.getByLabel('Titel der neuen Seite').fill('Werkstatt');
+    await page.getByRole('button', { name: 'Seite anlegen' }).click();
+    await page.getByRole('button', { name: 'Seite', exact: true }).click();
+    const frame = page.frameLocator('.stage iframe');
+    const ui = frame.locator('#cms-ui');
+    // Text direkt auf der Seite
+    await frame.locator('[data-type=text] [data-edit=text]').click();
+    await page.keyboard.type('Hier riecht es nach Holz.');
+    await page.keyboard.press('Shift+Home');
+    await ui.getByRole('button', { name: 'Fett', exact: true }).click();
+    await ui.getByRole('button', { name: 'Link setzen oder ändern' }).click();
+    await page.locator('dialog select').selectOption({ label: 'Kontakt' });
+    await page.getByRole('button', { name: 'Übernehmen' }).click();
+    await frame.locator('h1').click();
+    await page.keyboard.press('End');
+    await page.keyboard.type(' und Laden');
+    await page.keyboard.press('Enter');
+    await settle();
+    assert.equal(await frame.locator('h1').innerText(), 'Werkstatt und Laden');
+    assert.match(await frame.locator('main strong a, main a strong').first().innerText(), /Holz/);
+    assert.equal(await page.locator('.title-input').count() ? await page.locator('.title-input').inputValue() : 'Werkstatt und Laden', 'Werkstatt und Laden');
+    // Einfügen durch Klick und durch Ziehen aus der Auswahl
+    const kind = (name) => page.locator('.palette').getByRole('button', { name, exact: true });
+    await kind('Spalten').click();
+    await frame.locator('.block-columns').waitFor();
+    await settle();
+    await page.getByRole('button', { name: 'Alle Bausteine' }).click();
+    await drag(kind('Zitat'), frame.locator('.col').nth(0));
+    await frame.locator('.col .block-quote').waitFor();
+    await settle();
+    await page.getByRole('button', { name: 'Alle Bausteine' }).click();
+    await drag(kind('Aufruf mit Button'), frame.locator('[data-type=text]').first(), -30);
+    await frame.locator('.block-cta').waitFor();
+    await settle();
+    assert.deepEqual(await order(), ['cta', 'text', 'columns']);
+    // Am Griff in die zweite Spalte
+    await frame.locator('[data-type=text]').first().click();
+    await shot('21-seiteneditor');
+    await drag(ui.locator('.grip').first(), frame.locator('.col').nth(1));
+    await settle();
+    assert.deepEqual(await order(), ['cta', 'columns']);
+    assert.deepEqual(await cols(), [['quote'], ['text']]);
+    await shot('22-spalten');
+    // Spalten passen nicht in Spalten: Der Baustein landet darunter oder darüber, nie darin.
+    await frame.locator('.block-columns').click({ position: { x: 3, y: 3 } });
+    // Escape bricht ab
+    const grip = await ui.locator('.grip').first().boundingBox();
+    await page.mouse.move(grip.x + 8, grip.y + 8);
+    await page.mouse.down();
+    await page.mouse.move(grip.x + 60, grip.y - 160, { steps: 5 });
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    assert.deepEqual(await order(), ['cta', 'columns']);
+    // Rückgängig und wiederholen
+    await page.getByRole('button', { name: 'Rückgängig', exact: true }).click();
+    await settle();
+    assert.deepEqual(await order(), ['cta', 'text', 'columns']);
+    await page.keyboard.press('Control+Shift+z');
+    await settle();
+    assert.deepEqual(await cols(), [['quote'], ['text']]);
+    // Nur mit der Tastatur: auswählen, verschieben, schreiben, löschen
+    await frame.locator('.block-cta').focus();
+    await page.keyboard.press('Alt+ArrowDown');
+    await settle();
+    assert.deepEqual(await order(), ['columns', 'cta']);
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('Komm vorbei');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Alt+ArrowUp');
+    await settle();
+    assert.deepEqual(await order(), ['cta', 'columns']);
+    assert.equal(await frame.locator('.block-cta h2').innerText(), 'Komm vorbei');
+    // Ohne Ziehen in eine Spalte und wieder heraus
+    await page.getByLabel('Verschieben nach').selectOption({ label: 'Spalten 1, Spalte 1' });
+    await settle();
+    assert.deepEqual(await cols(), [['quote', 'cta'], ['text']]);
+    await page.getByLabel('Verschieben nach').selectOption({ label: 'Seite' });
+    await settle();
+    assert.equal((await order()).length, 2);
+    await page.locator('.side').getByRole('button', { name: 'Verdoppeln' }).click();
+    await settle();
+    assert.equal((await order()).filter((x) => x === 'cta').length, 2);
+    await page.locator('.side').getByRole('button', { name: 'Löschen', exact: true }).click();
+    await settle();
+    assert.equal((await order()).filter((x) => x === 'cta').length, 1);
+    // Bild tauschen
+    await page.getByRole('button', { name: 'Alle Bausteine' }).click().catch(() => {});
+    await kind('Bild').click();
+    await frame.locator('.block-image [data-pick]').click();
+    await page.locator('dialog .pick button').first().click();
+    await frame.locator('.block-image img').waitFor();
+    // Das Formular zeigt dieselben Inhalte, auch die in den Spalten
+    await settle();
+    await page.getByRole('button', { name: 'Formular', exact: true }).click();
+    await page.locator('.card', { hasText: 'Spalten' }).first().locator('.card-toggle').first().click();
+    assert.equal(await page.locator('.card .card').count(), 2);
+    await shot('23-formular-spalten');
+    await publish();
+    await visitor.goto(base + '/werkstatt-und-laden');
+    await visitor.locator('.col').nth(1).getByText('Hier riecht es nach Holz.').waitFor();
+    assert.equal(await visitor.locator('[data-edit],[data-block],.ghost,.empty-hint').count(), 0, 'Marken des Editors gehören nicht auf die Website');
+    await shot('24-spalten-online', visitor, true);
   });
 
   await step('Eingefügtes aus dem Web wird gesäubert', async () => {
@@ -346,6 +467,86 @@ function png(w, h2, [r, g, b]) {
     assert.ok(made);
     await visitor.goto(base + '/oeffnungszeiten');
     await visitor.getByText('Samstags jetzt bis 14 Uhr.').waitFor();
+    // Claude gestaltet ein Thema und baut Bausteine, einen mit Skript
+    const theme = await call('save_theme', { name: 'Backstube', base: 'warm', accent: '#a33b12', colors: { bg: '#fffaf0', soft: '#f6e7cd', text: '#2b1a10', muted: '#6a4b35', line: '#e0c9a6' }, heading_font: 'bricolage', corners: 'none' });
+    await visitor.goto(base + '/');
+    assert.notEqual(await visitor.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(255, 250, 240)');
+    await call('update_design', { style: theme.theme });
+    await visitor.reload();
+    assert.equal(await visitor.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(255, 250, 240)');
+    const list = await call('save_block_type', { name: 'Preisliste', description: 'Was kostet was', fields: [{ name: 'titel', label: 'Titel', type: 'text' }, { name: 'zeilen', label: 'Preise', item_label: 'Preis', type: 'items', fields: [{ name: 'was', label: 'Was', type: 'text' }, { name: 'preis', label: 'Preis', type: 'text' }] }],
+      html: '<h2>{{titel}}</h2><dl>{{#zeilen}}<div><dt>{{was}}</dt><dd>{{preis}}</dd></div>{{/zeilen}}</dl>', css: 'dl{margin:0} div{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding:.5rem 0} dd{margin:0;font-weight:700}' });
+    const calc = await call('save_block_type', { name: 'Brotrechner', fields: [{ name: 'preis', label: 'Preis je Laib', type: 'text' }],
+      html: '<p><label for="n">Wie viele Laibe?</label> <input id="n" type="number" min="1" value="1"></p><p><strong id="sum"></strong></p><p><a href="/kontakt">Bestellen</a></p>',
+      js: `const n = block.root.querySelector('#n'), out = block.root.querySelector('#sum');
+        const show = () => { out.textContent = (n.value * Number(block.data.preis)).toFixed(2) + ' €'; block.root.style.minHeight = n.value > 5 ? '400px' : ''; };
+        n.addEventListener('input', show); show();
+        const tries = {};
+        const bad = async (name, fn) => { try { await fn(); tries[name] = 'OFFEN'; } catch { tries[name] = 'zu'; } };
+        (async () => {
+          await bad('cookie', () => { if (document.cookie === '') document.cookie = 'x=1'; });
+          await bad('storage', () => localStorage.setItem('x', 1));
+          await bad('parent', () => parent.document.title);
+          await bad('top', () => { top.location.href = '/kontakt'; });
+          await bad('fetch', () => fetch('/admin'));
+          await bad('image', () => new Promise((ok, no) => { const i = new Image(); i.onload = ok; i.onerror = no; i.src = 'https://example.com/x.png'; }));
+          await bad('script', () => new Promise((ok, no) => { const s = document.createElement('script'); s.onload = ok; s.onerror = no; s.src = '/assets/site.js'; document.head.append(s); }));
+          await bad('eval', () => (0, eval)('1'));
+          await bad('rtc', () => new RTCPeerConnection());
+          const nested = (make) => new Promise((ok, no) => { addEventListener('message', (e) => { if (e.data === 'function') ok(); }); setTimeout(no, 400); make('<script>parent.postMessage(typeof RTCPeerConnection, "*")</' + 'script>'); });
+          await bad('srcdoc', () => nested((code) => { const f = document.createElement('iframe'); f.srcdoc = code; document.body.append(f); }));
+          await bad('srcdoc in html', () => nested((code) => { const d = document.createElement('div'); d.innerHTML = '<iframe srcdoc="' + code.replaceAll('"', '&quot;') + '"></iframe>'; document.body.append(d); }));
+          await bad('javascript url', () => nested((code) => { const f = document.createElement('iframe'); f.src = 'javascript:' + JSON.stringify(code); document.body.append(f); }));
+          block.root.insertAdjacentHTML('beforeend', '<em class="made">Normales HTML geht</em>');
+          await bad('window', () => { if (!window.open('/kontakt')) throw 0; });
+          await bad('worker', () => new Promise((ok, no) => { const w = new Worker('data:text/javascript,postMessage(1)'); w.onmessage = ok; w.onerror = no; }));
+          block.root.dataset.tries = JSON.stringify(tries);
+          parent.postMessage({ easycms: { open: 'https://evil.example/' } }, '*');
+          parent.postMessage({ easycms: { open: '/kontakt' } }, '*');
+        })();` });
+    await call('create_page', { lang: 'de', title: 'Preise', blocks: [{ type: 'columns', layout: 'first', columns: [[{ type: list.type, titel: 'Brote', zeilen: [{ was: 'Roggen', preis: '4,20 €' }, { was: 'Dinkel', preis: '4,80 €' }] }], [{ type: calc.type, preis: '4.20' }]] }] });
+    await visitor.goto(base + '/preise');
+    const own = visitor.frameLocator('.own-frame');
+    await own.locator('#sum', { hasText: '4.20 €' }).waitFor();
+    await own.locator('[data-tries]').waitFor();
+    const tries = JSON.parse(await own.locator('.root').getAttribute('data-tries'));
+    assert.equal(await own.locator('.made').count(), 1);
+    assert.equal(Object.keys(tries).length, 14);
+    assert.deepEqual(Object.entries(tries).filter(([, v]) => v !== 'zu'), [], JSON.stringify(tries));
+    assert.equal(new URL(visitor.url()).pathname, new URL(base + '/preise').pathname, 'Ohne Klick öffnet der Rahmen nichts');
+    const tall = () => visitor.locator('.own-frame').evaluate((f) => f.clientHeight);
+    const before = await tall();
+    await own.locator('#n').fill('10');
+    await own.locator('#sum', { hasText: '42.00 €' }).waitFor();
+    await visitor.waitForFunction((h) => document.querySelector('.own-frame').clientHeight > h + 100, before);
+    await shot('25-eigene-bausteine', visitor, true);
+    await own.getByRole('link', { name: 'Bestellen' }).click();
+    await visitor.waitForURL(/\/kontakt$/);
+    // Im Seiteneditor lässt sich der eigene Baustein direkt beschreiben.
+    await page.goto(base + '/admin/pages');
+    await row('Preise').getByRole('link', { name: 'Preise' }).click();
+    await page.getByRole('button', { name: 'Seite', exact: true }).click();
+    const inPage = page.frameLocator('.stage iframe');
+    await inPage.locator('[data-edit="zeilen.1.was"]').click();
+    await page.keyboard.press('End');
+    await page.keyboard.type(' mit Nüssen');
+    await page.keyboard.press('Escape');
+    await publish();
+    await shot('26-editor-eigener-baustein');
+    await visitor.goto(base + '/preise');
+    await visitor.getByText('Dinkel mit Nüssen').waitFor();
+    await page.goto(base + '/admin/blocks');
+    await page.getByRole('button', { name: 'Vorschau starten' }).click();
+    await page.frameLocator('.own-block .sample iframe').frameLocator('.own-frame').locator('#sum').waitFor();
+    await shot('27-bausteine-seite', page, true);
+    await page.goto(`${base}/admin/theme?theme=${theme.theme}`);
+    await page.getByLabel('Hintergrund').fill('#e8f4ff');
+    await page.frameLocator('#theme-preview').locator('html[style*="#e8f4ff"]').waitFor({ state: 'attached' });
+    await shot('28-thema');
+    await page.getByLabel('Text', { exact: true }).fill('#cccccc');
+    await page.locator('[data-theme-error]', { hasText: 'schlecht lesbar' }).waitFor();
+    await page.goto(base + '/admin/design');
+    await shot('29-design-eigenes-thema');
     await page.goto(base + '/admin/claude');
     await shot('16-claude', page, true);
     await page.getByRole('button', { name: 'Verbindung testen' }).click();
@@ -437,14 +638,31 @@ function png(w, h2, [r, g, b]) {
     await shot('31-handy-menue', p);
     await p.goto(base + '/admin/pages');
     await p.getByRole('link', { name: 'Unsere Brote' }).first().click();
-    await p.locator('.switch').getByRole('button', { name: 'Vorschau' }).click();
-    await p.locator('.stage').waitFor();
-    await p.locator('.switch').getByRole('button', { name: 'Bearbeiten' }).click();
+    await p.locator('.stage').waitFor(); // auf dem Handy beginnt der Editor mit der Seite
+    const touch = p.frameLocator('.stage iframe');
+    const types = () => touch.locator('main > [data-block]').evaluateAll((l) => l.map((x) => x.dataset.type));
+    await touch.locator('main > [data-block]').first().tap({ position: { x: 5, y: 5 } });
     await shot('32-handy-editor', p);
+    const before = await types();
+    // Mit dem Finger am Griff ziehen
+    const g = await touch.locator('#cms-ui .grip').first().boundingBox();
+    const cdp = await c.newCDPSession(p);
+    const finger = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    await finger('touchStart', g.x + 10, g.y + 10);
+    for (let i = 1; i <= 14; i++) { await finger('touchMove', g.x + 10, Math.min(g.y + 10 + i * 45, 735)); await p.waitForTimeout(30); }
+    await p.waitForTimeout(500);
+    await finger('touchEnd');
+    await p.waitForTimeout(200);
+    assert.notDeepEqual(await types(), before, 'Ziehen mit dem Finger verschiebt');
+    await p.locator('.switch').getByRole('button', { name: 'Felder' }).click();
+    await p.locator('.side').waitFor();
+    await shot('33-handy-felder', p);
     await c.close();
   });
 
-  assert.deepEqual(problems, []);
+  // Der Angriffsbaustein auf /preise soll an genau diesen Sperren scheitern.
+  const blocked = /\/(preise|admin\/blocks|admin\/preview\S*|admin\/edit\S*): .*(Content Security Policy|sandboxed|allow-popups|Trusted)/s;
+  assert.deepEqual(problems.filter((x) => !blocked.test(x)), []);
   const log = path.join(dir, 'error.log');
   if (server && fs.existsSync(log)) assert.equal(fs.readFileSync(log, 'utf8').split('\n').filter((l) => /Easy CMS:|Warning|Notice|Deprecated|Fatal/.test(l)).join('\n'), '');
   console.log('Alles in Ordnung.');

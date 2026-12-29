@@ -298,7 +298,7 @@ final class Admin
             'id' => $e['id'], 'lang' => $lang, 'type' => $e['type'], 'home' => (bool) $e['is_home'], 'version' => $t['version'], 'doc' => $t['draft'],
             // Solange die Adresse aus dem Titel entstanden und nichts online ist, folgt sie ihm weiter.
             'autoSlug' => $t['published'] === null && preg_match('/^' . preg_quote(Util::slug($t['draft']['title']), '/') . '(-\d+)?$/u', $t['draft']['slug']) === 1, 'status' => Content::status($t),
-            'schema' => array_map(static fn($s) => array_diff_key($s, ['html' => 1, 'css' => 1, 'js' => 1]), Blocks::schema()), 'links' => $links, 'media' => (object) $media, 'path' => $this->prefixOf($e, $lang), 'url' => $this->app->url($c->path($e, $lang)),
+            'schema' => array_map(static fn($s) => array_diff_key($s, ['html' => 1, 'css' => 1, 'js' => 1]), Blocks::schema()), 'topOnly' => Blocks::TOP_ONLY, 'ui' => $this->app->url('/assets/admin-ui.css?v=' . EASYCMS_VERSION), 'links' => $links, 'media' => (object) $media, 'path' => $this->prefixOf($e, $lang), 'url' => $this->app->url($c->path($e, $lang)),
             'api' => $this->app->url('/admin/api'), 'preview' => $this->app->url("/admin/preview?id={$e['id']}&lang=$lang"),
         ] + $this->mediaConfig()]);
     }

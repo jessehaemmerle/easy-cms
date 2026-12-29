@@ -34,6 +34,13 @@ input{accent-color:var(--accent)}:focus-visible{outline:3px solid var(--link);ou
   const root = document.querySelector('.root');
   const { code, data, lang } = JSON.parse(document.getElementById('block-data').textContent);
   const tell = (easycms) => parent.postMessage({ easycms }, '*');
+  // Verschachtelte Rahmen hätten WebRTC wieder. Die Richtlinie verlangt für jedes erzeugte HTML diese Prüfung.
+  if (window.trustedTypes) {
+    trustedTypes.createPolicy('default', {
+      createHTML: (html, type, sink) => (/srcdoc/i.test(sink) ? '' : html).replace(/<(?=\/?(iframe|frame|object|embed|portal|fencedframe))/gi, '&lt;').replace(/srcdoc/gi, 'data-off'),
+      createScript: (text, type, sink) => (/location/i.test(sink) ? null : text),
+    });
+  }
   for (const k of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'RTCDataChannel']) { try { delete window[k]; Object.defineProperty(window, k, { value: undefined }); } catch { /* gibt es hier nicht */ } }
   new ResizeObserver(() => tell({ height: root.getBoundingClientRect().height })).observe(root);
   document.addEventListener('click', (e) => {

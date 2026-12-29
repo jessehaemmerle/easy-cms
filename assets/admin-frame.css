@@ -1,3 +1,22 @@
-/* Nur in der Vorschau des Editors */
-[data-block]{cursor:pointer}
+/* Nur in der Vorschau: Marken, Platzhalter und Auswahl. Griff und Leiste stehen in admin-ui.css. */
 .empty-hint{border:2px dashed var(--muted);border-radius:.5rem;color:var(--muted);padding:1.5rem;text-align:center}
+.ghost:not(:focus,.page-head *,.is-editing .is-selected:not(.block-columns) *,.is-empty *){display:none}
+[data-edit].ghost::before{content:attr(data-label)!important;color:inherit;opacity:.6;float:left;height:0;pointer-events:none}
+[data-edit].ghost::after{content:none!important}
+[data-edit].ghost{min-height:1.5em;min-width:6rem}
+.ghost-image{font:650 1rem/1.4 system-ui,sans-serif;display:grid;place-items:center;width:100%;min-height:8rem;background:var(--soft);color:var(--text);border:2px dashed var(--muted);border-radius:.5rem;cursor:pointer}
+.own-frame{pointer-events:none}
+html:has([data-block]) [data-block]{cursor:pointer}
+.is-selected{outline:2px solid #0b6e69;outline-offset:6px;border-radius:2px}
+.is-editing [data-block]:hover:not(.is-selected){outline:2px dashed #0b6e69;outline-offset:6px;border-radius:2px}
+.is-editing [data-block]:has([data-block]:hover):hover{outline-color:transparent}
+.is-editing [data-block]:focus-visible{outline:3px solid #0b6e69;outline-offset:6px}
+.is-editing [data-edit]{cursor:text;-webkit-user-drag:none}
+.is-editing [data-edit]:focus{outline:0;box-shadow:0 0 0 4px #0b6e6938;border-radius:2px}
+.is-editing .prose[data-edit]:focus>:last-child{margin-bottom:0}
+.is-editing [data-pick]{cursor:pointer}.is-editing img[data-pick]:hover{outline:3px solid #0b6e69;outline-offset:-3px}
+.is-editing .col{min-height:4rem}
+.is-editing .is-moving{opacity:.35}
+.is-dragging,.is-dragging *{cursor:grabbing!important;user-select:none}
+.is-dragging [data-block]:hover{outline-color:transparent!important}
+.is-dragging .col{box-shadow:0 0 0 2px #0b6e6955;border-radius:2px}

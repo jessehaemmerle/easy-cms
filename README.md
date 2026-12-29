@@ -93,7 +93,7 @@ Durchlauf im Browser (braucht Node und Playwright):
 node tests/e2e/run.js
 ```
 
-`bin/build-release.sh` baut das ZIP aus dem letzten Commit. Ein Tag wie `v1.1.0` veröffentlicht es über GitHub Actions als Release.
+`bin/build-release.sh` baut das ZIP aus dem letzten Commit. Veröffentlichen: Version in `app/bootstrap.php` erhöhen, auf `main` mergen, dann auf GitHub unter Actions → „Release erstellen“ auf „Run workflow“ klicken. GitHub testet, legt den Tag an und hängt das ZIP ans Release. Ein selbst gepushter Tag wie `v1.1.0` macht dasselbe.
 
 ## Lizenz
 

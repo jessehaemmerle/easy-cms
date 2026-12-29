@@ -122,11 +122,15 @@ const Editor = (() => {
         return true;
       }, (e) => {
         dirty = true;
-        unsure = e.status === 0 || e.status >= 500 ? sent : null;
+        const old = sent !== latest;
+        // Ein abgelehnter alter Stand darf den neuen nicht aufhalten: Dann gleich den neuen schicken.
+        const skip = old && ![0, 401, 409].includes(e.status);
+        unsure = e.status === 0 || (old && e.status === 401) || (!old && e.status >= 500) ? sent : null;
         if (e.status === 409) conflict(e);
         else if (e.status === 401) say(T('Du bist abgemeldet. Melde dich in einem neuen Tab an, dann geht es hier weiter.'), true);
         else say(T('Noch nicht gespeichert: %s', e.message), true);
-        if (e.status === 0 || e.status === 401 || e.status >= 500) timer = setTimeout(save, 5000);
+        if (skip) timer = setTimeout(save, 0);
+        else if (e.status === 0 || e.status === 401 || e.status >= 500) timer = setTimeout(save, 5000);
         return false;
       })
       .finally(() => { running = null; });

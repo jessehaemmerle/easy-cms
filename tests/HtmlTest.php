@@ -31,6 +31,7 @@ final class HtmlTest extends TestCase
             'absätze in zelle' => ['<table><tr><td><p>a</p><p>b</p></td><td>c</td></tr></table>', '<table><tbody><tr><td>a<br>b</td><td>c</td></tr></tbody></table>'],
             'liste in zelle' => ['<table><tr><td><ul><li>a</li><li>b</li></ul></td></tr></table>', '<table><tbody><tr><td>a<br>b</td></tr></tbody></table>'],
             'absätze in liste' => ['<ul><li><p>a</p><p>b</p></li><li><p>c</p></li></ul>', '<ul><li>a<br>b</li><li>c</li></ul>'],
+            'absätze in einem link' => ['<ul><li><a href="https://a.at"><p>x</p><p>y</p></a></li></ul>', '<ul><li><a href="https://a.at">x<br>y</a></li></ul>'],
             'tabelle in zelle' => ['<table><tr><td>x<table><tr><td>a</td><td>b</td></tr></table></td></tr><tr><td>y</td></tr></table>', '<table><tbody><tr><td>x<br>a<br>b</td></tr><tr><td>y</td></tr></tbody></table>'],
             'spitze klammer' => ['<p>1 &lt; 2</p>', '<p>1 &lt; 2</p>'],
             'leer' => ['', ''],

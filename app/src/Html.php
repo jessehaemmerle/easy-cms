@@ -143,11 +143,14 @@ final class Html
         if ($inner === '') {
             return '';
         }
+        // Grenzen am Rand gehören nach außen, sonst stünde dort ein leerer Umbruch.
+        [$before, $after] = [str_starts_with($inner, self::EDGE) ? self::EDGE : '', str_ends_with($inner, self::EDGE) ? self::EDGE : ''];
+        $inner = trim($inner, self::EDGE);
         if ($tag === 'a') {
             $href = Util::link($n instanceof \DOMElement ? $n->getAttribute('href') : '');
-            return $href === '' ? $inner : '<a href="' . htmlspecialchars($href, ENT_QUOTES, 'UTF-8') . "\">$inner</a>";
+            return $before . ($href === '' ? $inner : '<a href="' . htmlspecialchars($href, ENT_QUOTES, 'UTF-8') . "\">$inner</a>") . $after;
         }
-        return "<$tag>$inner</$tag>";
+        return "$before<$tag>$inner</$tag>$after";
     }
 
     /** Zielname des Elements oder null, wenn es samt Inhalt entfällt. */

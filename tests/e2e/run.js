@@ -562,9 +562,42 @@ function png(w, h2, [r, g, b]) {
       assert.equal((await title.innerText()).replace(' früh', ''), 'Netz langsam AB');
       await page.unroute('**/api/save');
     });
+    await check('Ein Stand, den der Server ablehnt, hält den nächsten nicht auf', async () => {
+      await page.route('**/api/save', (r) => (r.request().postData().includes('BOOM') ? r.fulfill({ status: 500, json: {} }) : r.continue()));
+      await title.click(); await key('End'); await type('BOOM');
+      await page.waitForFunction(() => document.querySelector('.save-state').classList.contains('is-error'));
+      for (let i = 0; i < 4; i++) await key('Backspace');
+      await type(' gut');
+      await saved();
+      await page.unroute('**/api/save');
+    });
+    await check('Nach Funkloch mit leerem Titel', async () => {
+      await page.route('**/api/save', (r) => r.abort());
+      await title.click(); await key('Control+a'); await key('Delete');
+      await page.waitForFunction(() => document.querySelector('.save-state').classList.contains('is-error'));
+      await type('Netz wieder da');
+      await page.unroute('**/api/save');
+      await saved();
+    });
+    await check('Rückgängig in einer neuen Zeile', async () => {
+      for (const [el, want] of [[quote, 'eins\nX'], [text, 'eins\n\nX']]) {
+        await el.click(); await key('Control+a'); await key('Delete');
+        await type('eins'); await key('Enter'); await page.waitForTimeout(1250); await type('zwei');
+        await key('Control+z'); await type('X');
+        await settle();
+        assert.equal(await el.innerText(), want);
+      }
+    });
+    await check('Einfügen mit Umbruch am Ende', async () => {
+      await quote.click(); await key('Control+a');
+      await paste(quote, 'text/plain', 'a\nb\n');
+      await type('c');
+      await settle();
+      assert.equal(await quote.innerText(), 'a\nb\nc');
+    });
     if (await page.locator('.conflict').isVisible()) await page.getByRole('button', { name: 'Meine Fassung behalten' }).click();
     assert.deepEqual(wrong, []);
-    problems.splice(0, problems.length, ...problems.filter((x) => !/ERR_FAILED/.test(x))); // die absichtlich verlorene Antwort
+    problems.splice(0, problems.length, ...problems.filter((x) => !/ERR_FAILED|(^| )500 |status of 500/.test(x))); // absichtlich verlorene und abgelehnte Anfragen
     await mode('Formular');
     await publish();
   });

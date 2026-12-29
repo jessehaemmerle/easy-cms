@@ -42,6 +42,8 @@ Editor.start((() => {
   }
 
   // ---- Schreiben auf der Seite ------------------------------------------------------------
+  /** Ein Umbruch ganz am Ende wird erst sichtbar, wenn noch einer folgt. plain() lässt ihn wieder weg. */
+  const show = (el, value) => { el.textContent = value + (el.lines && value.endsWith('\n') ? '\n' : ''); };
   /** Macht Bausteine auswählbar und ihre Texte beschreibbar. */
   function decorate(el) {
     el.querySelectorAll('[data-edit]').forEach((x) => { x.known ??= read(idOf(x), x.dataset.edit); });
@@ -55,7 +57,7 @@ Editor.start((() => {
       x.setAttribute('role', 'textbox');
       x.setAttribute('aria-label', x.dataset.label);
       if (x.dataset.kind !== 'text') x.setAttribute('aria-multiline', 'true');
-      if (x.dataset.kind === 'area' && !x.lines) { x.textContent = String(x.known).replace(/\r\n?/g, '\n'); x.lines = true; x.style.whiteSpace = 'pre-wrap'; } // Umbrüche als Zeichen: So setzt sie auch der Browser
+      if (x.dataset.kind === 'area' && !x.lines) { x.lines = true; show(x, String(x.known).replace(/\r\n?/g, '\n')); x.style.whiteSpace = 'pre-wrap'; } // Umbrüche als Zeichen: So setzt sie auch der Browser
     });
     el.querySelectorAll('a,button,summary,input,textarea,img').forEach((x) => { if (!x.dataset.edit) x.tabIndex = -1; x.draggable = false; });
   }
@@ -72,7 +74,7 @@ Editor.start((() => {
       if (value === x.known) return;
       x.known = value;
       x.classList.toggle('ghost', value === '');
-      if (x.dataset.kind === 'rich') x.innerHTML = value; else x.textContent = value; // HTML nur aus dem Textfeld des Editors, Skripte sperrt die Inhaltsrichtlinie
+      if (x.dataset.kind === 'rich') x.innerHTML = value; else show(x, value); // HTML nur aus dem Textfeld des Editors, Skripte sperrt die Inhaltsrichtlinie
     });
   }
 
@@ -128,6 +130,7 @@ Editor.start((() => {
     range.deleteContents();
     const node = page.createTextNode(text);
     range.insertNode(node);
+    if (text.endsWith('\n') && editing.el.textContent.endsWith(text) && !node.nextSibling?.textContent) node.after('\n');
     page.getSelection().collapse(node, text.length);
     editing.store(plain(editing.el));
   }
@@ -413,7 +416,8 @@ Editor.start((() => {
   }
   /** Schreibmarke in ein Textfeld, ohne Angabe ans Ende. */
   function caret(el, at = Infinity) {
-    el.focus();
+    el.closest('[data-edit]').focus();
+    if (el.textContent === '') { page.getSelection().collapse(el, 0); return; }
     const walk = page.createTreeWalker(el, 4);
     let last = null, left = at;
     for (let n = walk.nextNode(); n; n = walk.nextNode()) {
@@ -479,24 +483,30 @@ Editor.start((() => {
     const { el, id } = editing;
     const sel = page.getSelection();
     const range = page.createRange();
-    range.selectNodeContents(el);
-    if (el.contains(sel.focusNode)) range.setEnd(sel.focusNode, sel.focusOffset);
-    const back = { id, path: el.dataset.edit, text: el.textContent, at: range.toString().length };
+    const at = el.contains(sel.focusNode) ? sel.focusNode : el;
+    const line = (at.nodeType === 1 ? at : at.parentElement).closest('p,li,td,th,h2,h3,h4,[data-edit]');
+    range.selectNodeContents(line);
+    if (at !== el) range.setEnd(sel.focusNode, sel.focusOffset);
+    const back = { id, path: el.dataset.edit, line: [], text: line.textContent, at: range.toString().length };
+    for (let n = line; n !== el; n = n.parentElement) back.line.unshift([...n.parentElement.children].indexOf(n)); // welcher Absatz, Punkt oder welche Zelle
     el.blur();
     end();
     return back;
   }
   /** Weiterschreiben nach „Rückgängig“: Die Schreibmarke steht dort, wo sich der Text geändert hat. */
-  function resume({ id, path, text, at }) {
-    const el = (id ? E.find(id) : page.getElementById('main'))?.querySelector(`[data-edit="${path}"]`);
-    if (!el) return;
+  function resume({ id, path, line, text, at }) {
+    const whole = (id ? E.find(id) : page.getElementById('main'))?.querySelector(`[data-edit="${path}"]`);
+    if (!whole) return;
+    const find = (way) => way.reduce((n, i) => n?.children[i], whole);
+    const el = find(line);
+    if (!el) { caret(find([...line.slice(0, -1), line.at(-1) - 1]) || whole); return; } // den Absatz gibt es nicht mehr: ans Ende des vorigen
     const now = el.textContent;
     if (now === text) { caret(el, at); return; }
     const short = Math.min(now.length, text.length);
     let front = 0, back = 0;
     while (front < short && now[front] === text[front]) front++;
     while (back < short - front && now.at(-1 - back) === text.at(-1 - back)) back++;
-    caret(el, now.length - back);
+    caret(el, el.lines ? Math.min(now.length - back, plain(el).length) : now.length - back);
   }
 
   return {

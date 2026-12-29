@@ -14,6 +14,10 @@ final class Html
     private const INLINE = ['strong', 'em', 'u', 's', 'a', 'br', 'sub', 'sup', 'code'];
     private const BLOCK = ['p', 'h2', 'h3', 'h4', 'ul', 'ol', 'blockquote', 'table'];
 
+    /** Grenze zwischen Blöcken, wo nur eine Zeile Platz hat: in Zellen und Listenpunkten. Daraus wird ein Umbruch. */
+    private const EDGE = "\x01";
+    private const EDGES = ['p', 'h2', 'h3', 'h4', 'ul', 'ol', 'li', 'blockquote', 'table', 'tr', 'td', 'th'];
+
     public static function clean(string $html): string
     {
         if (trim($html) === '') {
@@ -21,7 +25,7 @@ final class Html
         }
         $doc = new \DOMDocument();
         $before = libxml_use_internal_errors(true);
-        $doc->loadHTML('<?xml encoding="UTF-8"><html><body>' . str_replace("\0", '', $html) . '</body></html>', LIBXML_NONET);
+        $doc->loadHTML('<?xml encoding="UTF-8"><html><body>' . str_replace(["\0", self::EDGE], '', $html) . '</body></html>', LIBXML_NONET);
         libxml_clear_errors();
         libxml_use_internal_errors($before);
         $body = $doc->getElementsByTagName('body')->item(0);
@@ -33,8 +37,9 @@ final class Html
     {
         $out = $line = '';
         $flush = static function () use (&$out, &$line): void {
+            $line = self::flat($line);
             if (self::hasText($line)) {
-                $out .= '<p>' . trim($line) . '</p>';
+                $out .= '<p>' . $line . '</p>';
             }
             $line = '';
         };
@@ -65,7 +70,7 @@ final class Html
                     return self::blocks($n);
                 }
             }
-            $inner = trim(self::children($n));
+            $inner = self::flat(self::children($n));
             return self::hasText($inner) ? "<$tag>$inner</$tag>" : '';
         }
         if ($tag === 'blockquote') {
@@ -75,10 +80,14 @@ final class Html
         if ($tag === 'table') {
             $rows = '';
             foreach ($n instanceof \DOMElement ? $n->getElementsByTagName('tr') : [] as $tr) {
+                for ($of = $tr->parentNode; $of && $of->nodeName !== 'table'; $of = $of->parentNode);
+                if (!$of?->isSameNode($n)) {
+                    continue; // Zeile einer Tabelle in der Tabelle, sie steht schon in ihrer Zelle
+                }
                 $cells = '';
                 foreach ($tr->childNodes as $c) {
                     if (in_array($c->nodeName, ['td', 'th'], true)) {
-                        $cells .= "<{$c->nodeName}>" . trim(self::children($c)) . "</{$c->nodeName}>";
+                        $cells .= "<{$c->nodeName}>" . self::flat(self::children($c)) . "</{$c->nodeName}>";
                     }
                 }
                 $rows .= $cells === '' ? '' : "<tr>$cells</tr>";
@@ -99,7 +108,7 @@ final class Html
                     $text .= self::inline($c, $t);
                 }
             }
-            $items .= '<li>' . trim($text) . $nested . '</li>';
+            $items .= '<li>' . self::flat($text) . $nested . '</li>';
         }
         return $items === '' ? '' : "<$tag>$items</$tag>";
     }
@@ -114,6 +123,11 @@ final class Html
         return $s;
     }
 
+    private static function flat(string $s): string
+    {
+        return trim((string) preg_replace(['/^[\s\x01]+|[\s\x01]+$/', '/\s*\x01[\s\x01]*/'], ['', '<br>'], $s));
+    }
+
     private static function inline(\DOMNode $n, string $tag): string
     {
         if ($tag === '#text') {
@@ -124,7 +138,7 @@ final class Html
         }
         $inner = self::children($n);
         if (!in_array($tag, self::INLINE, true)) {
-            return $inner;
+            return in_array($tag, self::EDGES, true) ? self::EDGE . $inner . self::EDGE : $inner;
         }
         if ($inner === '') {
             return '';

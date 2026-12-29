@@ -28,7 +28,7 @@ const Cms = {
     try {
       res = await fetch(url, { method: body === undefined ? 'GET' : 'POST', credentials: 'same-origin',
         headers: { Accept: 'application/json', 'X-CSRF': Cms.csrf, ...(form || body === undefined ? {} : { 'Content-Type': 'application/json' }) },
-        body: body === undefined ? undefined : form ? body : JSON.stringify(body) });
+        body: body === undefined ? undefined : form ? body : JSON.stringify(body, (k, v) => (typeof v === 'string' ? v.replace(/\p{Surrogate}/gu, '') : v)) }); // halbe Emojis versteht der Server nicht
     } catch {
       throw Object.assign(new Error(T('Keine Verbindung zum Server.')), { status: 0, data: {} });
     }

@@ -239,6 +239,9 @@ final class Content
             $e = $this->need($id);
             $old = $this->needText($id, $lang);
             if ($old['version'] !== $version) {
+                if (!$publish && !$by->isClaude() && $this->normalize($e, $lang, $doc, $old, $by) === $old['draft']) {
+                    return ['version' => $old['version'], 'change_id' => null, 'published' => false]; // steht schon so da, nur die Antwort ging verloren
+                }
                 throw new Conflict(t('Diese Seite wurde inzwischen an anderer Stelle geändert (%s). Bitte neu laden.', (string) $old['updated_name']));
             }
             $before = $this->state($id, $lang);

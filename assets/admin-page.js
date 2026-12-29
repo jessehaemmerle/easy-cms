@@ -24,7 +24,7 @@ Editor.start((() => {
   const idOf = (el) => el.closest('[data-block]')?.dataset.block ?? null;
   /** Reiner Text eines Elements. innerText wäre falsch, sobald ein Design Großbuchstaben erzwingt. */
   function plain(el) {
-    if (el.lines) return [...el.childNodes].map((c) => (c.nodeName === 'BR' ? '\n' : c.textContent)).join('').replace(/\u00a0/g, ' ').replace(/\n$/, '');
+    if (el.lines) return [...el.childNodes].map((c, i) => (c.nodeName === 'BR' ? '\n' : (i && c.nodeName === 'DIV' ? '\n' : '') + c.textContent)).join('').replace(/\u00a0/g, ' ').replace(/\n$/, '');
     let out = '';
     const walk = (n) => n.childNodes.forEach((c) => {
       if (c.nodeType === 3) out += c.data.replace(/[\t\r\n ]+/g, ' ');
@@ -55,7 +55,7 @@ Editor.start((() => {
       x.setAttribute('role', 'textbox');
       x.setAttribute('aria-label', x.dataset.label);
       if (x.dataset.kind !== 'text') x.setAttribute('aria-multiline', 'true');
-      if (x.dataset.kind === 'area' && !x.lines) { x.textContent = plain(x); x.lines = true; x.style.whiteSpace = 'pre-wrap'; } // Umbrüche als Zeichen: So setzt sie auch der Browser
+      if (x.dataset.kind === 'area' && !x.lines) { x.textContent = String(x.known).replace(/\r\n?/g, '\n'); x.lines = true; x.style.whiteSpace = 'pre-wrap'; } // Umbrüche als Zeichen: So setzt sie auch der Browser
     });
     el.querySelectorAll('a,button,summary,input,textarea,img').forEach((x) => { if (!x.dataset.edit) x.tabIndex = -1; x.draggable = false; });
   }
@@ -121,7 +121,15 @@ Editor.start((() => {
     let text = e.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n');
     if (editing.el.dataset.kind === 'text') text = text.replace(/\s*\n\s*/g, ' ');
     const room = editing.def.max - plain(editing.el).length + page.getSelection().toString().length;
-    page.execCommand('insertText', false, text.slice(0, Math.max(0, room)));
+    text = text.slice(0, Math.max(0, room)).replace(/[\ud800-\udbff]$/, ''); // kein halbes Emoji
+    if (!editing.el.lines) { page.execCommand('insertText', false, text); return; }
+    // Von Hand: Der Browser machte aus Zeilen eigene Elemente.
+    const range = page.getSelection().getRangeAt(0);
+    range.deleteContents();
+    const node = page.createTextNode(text);
+    range.insertNode(node);
+    page.getSelection().collapse(node, text.length);
+    editing.store(plain(editing.el));
   }
 
   async function pickImage(id, path) {
@@ -242,6 +250,7 @@ Editor.start((() => {
     const el = (E.openId && E.find(E.openId)) || editing?.el;
     if (!el) { ui.bar.style.visibility = 'hidden'; return; }
     const r = el.getBoundingClientRect();
+    ui.bar.style.left = '0px'; // sonst bricht die Leiste am alten Platz um und misst sich falsch
     const [w, height] = [ui.bar.offsetWidth, ui.bar.offsetHeight];
     const view = page.documentElement;
     ui.bar.style.visibility = r.bottom < 0 || r.top > view.clientHeight ? 'hidden' : 'visible';
@@ -468,19 +477,26 @@ Editor.start((() => {
   function leave() {
     if (!editing) return null;
     const { el, id } = editing;
-    const back = { id, path: el.dataset.edit, text: el.textContent };
+    const sel = page.getSelection();
+    const range = page.createRange();
+    range.selectNodeContents(el);
+    if (el.contains(sel.focusNode)) range.setEnd(sel.focusNode, sel.focusOffset);
+    const back = { id, path: el.dataset.edit, text: el.textContent, at: range.toString().length };
     el.blur();
     end();
     return back;
   }
   /** Weiterschreiben nach „Rückgängig“: Die Schreibmarke steht dort, wo sich der Text geändert hat. */
-  function resume({ id, path, text }) {
+  function resume({ id, path, text, at }) {
     const el = (id ? E.find(id) : page.getElementById('main'))?.querySelector(`[data-edit="${path}"]`);
     if (!el) return;
     const now = el.textContent;
-    let same = 0;
-    while (same < Math.min(now.length, text.length) && now.at(-1 - same) === text.at(-1 - same)) same++;
-    caret(el, now.length - same);
+    if (now === text) { caret(el, at); return; }
+    const short = Math.min(now.length, text.length);
+    let front = 0, back = 0;
+    while (front < short && now[front] === text[front]) front++;
+    while (back < short - front && now.at(-1 - back) === text.at(-1 - back)) back++;
+    caret(el, now.length - back);
   }
 
   return {

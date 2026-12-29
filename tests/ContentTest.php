@@ -27,6 +27,19 @@ final class ContentTest extends CmsTestCase
         self::assertStringNotContainsString('GEHEIM', $this->req('GET', '/ueber-aepfel')->body);
     }
 
+    /** Ging nur die Antwort verloren, schickt der Editor dasselbe noch einmal. */
+    public function testRepeatingTheSameSaveIsNoConflict(): void
+    {
+        $c = $this->app->content();
+        $id = $c->create('page', 'de', $this->doc('Eins'), $this->admin)['id'];
+        $doc = $c->text($id, 'de')['draft'];
+        $doc['title'] = 'Zwei';
+        self::assertSame(2, $c->saveDraft($id, 'de', $doc, 1, $this->admin));
+        self::assertSame(2, $c->saveDraft($id, 'de', $doc, 1, $this->admin));
+        $this->expectException(Conflict::class);
+        $c->saveDraft($id, 'de', ['title' => 'Drei'] + $doc, 1, $this->admin);
+    }
+
     public function testSecondWriterGetsConflict(): void
     {
         $c = $this->app->content();

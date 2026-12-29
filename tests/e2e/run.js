@@ -436,6 +436,122 @@ function png(w, h2, [r, g, b]) {
     await page.getByRole('button', { name: 'Formular', exact: true }).click();
   });
 
+  await step('Seiteneditor: Einfügen, Rückgängig und langsame Verbindung', async () => {
+    await page.goto(base + '/admin/pages');
+    await page.getByLabel('Titel der neuen Seite').fill('Netz');
+    await page.getByRole('button', { name: 'Seite anlegen' }).click();
+    const frame = page.frameLocator('.stage iframe');
+    const side = page.locator('.side');
+    const mode = (name) => page.getByRole('button', { name, exact: true }).click();
+    await mode('Seite');
+    const wrong = [];
+    const check = async (name, fn) => { try { await fn(); } catch (e) { wrong.push(`${name}: ${e.message.split('\n').slice(0, 6).join(' ')}`); } };
+    const put = async (name) => {
+      if (await side.getByRole('button', { name: 'Alle Bausteine' }).count()) await side.getByRole('button', { name: 'Alle Bausteine' }).click();
+      await page.locator('.palette').getByRole('button', { name, exact: true }).click();
+      await settle();
+    };
+    const paste = (el, type, value) => el.evaluate((x, [t, v]) => { const data = new DataTransfer(); data.setData(t, v); x.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); }, [type, value]);
+    const type = (s) => page.keyboard.type(s);
+    const key = (s) => page.keyboard.press(s);
+    const reload = async () => { await settle(); await page.reload(); await frame.locator('main [data-block]').first().waitFor(); };
+    const title = frame.locator('h1');
+    await put('Zitat');
+    const quote = frame.locator('.block-quote [data-edit=text]');
+    await check('Mehrere Zeilen einfügen', async () => {
+      await quote.click();
+      await paste(quote, 'text/plain', 'Mo 8-12\nDi 9-13\n\nMi zu');
+      await type('!');
+      await reload();
+      assert.equal(await quote.innerText(), 'Mo 8-12\nDi 9-13\n\nMi zu!');
+    });
+    await check('Schreibmarke nach Rückgängig', async () => {
+      await title.click(); await key('Control+a');
+      await type('Wir backen'); await page.waitForTimeout(1250); await type(' Kuchen');
+      await key('Control+z'); await type(' Brot');
+      await settle();
+      assert.equal(await title.innerText(), 'Wir backen Brot');
+      await key('End'); await key('Enter');
+    });
+    await put('Text');
+    const text = frame.locator('.block-text [data-edit=text]').last();
+    await check('Rückgängig eines Absatzes', async () => {
+      await text.click(); await type('eins'); await key('Enter'); await type('zwei'); await page.waitForTimeout(1250);
+      await key('Enter'); await key('Control+z'); await type('!');
+      await settle();
+      assert.match(await text.innerText(), /eins\s+zwei!/);
+    });
+    await check('Umbrüche und Leerzeichen aus dem Formular', async () => {
+      await mode('Formular');
+      await reload();
+      await page.locator('.card-toggle', { hasText: 'Zitat' }).click();
+      await page.locator('.card.is-open textarea').first().fill('Montag\nDienstag   frei');
+      await mode('Seite');
+      await quote.click(); await key('Control+End'); await type('!');
+      await settle();
+      await mode('Formular');
+      assert.equal(await page.locator('.card.is-open textarea').first().inputValue(), 'Montag\nDienstag   frei!');
+      await mode('Seite');
+    });
+    await check('Emoji an der Längengrenze', async () => {
+      await title.click(); await key('Control+a');
+      await paste(title, 'text/plain', 'x'.repeat(199) + '😀');
+      assert.equal(await title.innerText(), 'x'.repeat(199));
+      await settle();
+      await key('Control+a'); await type('Netz');
+      await settle();
+    });
+    await check('Interner Link übersteht Ausschneiden und Einfügen', async () => {
+      await text.click(); await key('Control+a');
+      await paste(text, 'text/html', '<p><a href="http://127.0.0.1/kontakt" data-href="page:2">Kontakt</a></p>');
+      await settle();
+      await mode('Formular');
+      assert.equal(await page.locator('.card.is-open .rich a').getAttribute('href'), 'page:2');
+      await mode('Seite');
+    });
+    await check('Überschrift aus einem Listenpunkt, Tabelle in einer Tabelle', async () => {
+      const ui = frame.locator('#cms-ui');
+      await text.click(); await key('Control+a'); await key('Delete');
+      await ui.getByRole('button', { name: 'Liste mit Punkten' }).click();
+      await type('Oben');
+      await ui.getByRole('button', { name: 'Überschrift', exact: true }).click();
+      await key('End'); await key('Enter');
+      await ui.getByRole('button', { name: 'Tabelle einfügen' }).click();
+      await text.locator('td').first().click(); await type('Innen');
+      await ui.getByRole('button', { name: 'Tabelle einfügen' }).click();
+      await text.locator('table').nth(1).locator('td').first().click(); await type('Darunter');
+      await reload();
+      assert.equal(await text.locator('h2').innerText(), 'Oben');
+      assert.deepEqual(await text.locator('tr').count(), 6);
+      assert.equal(await text.locator('table').nth(1).locator('td').first().innerText(), 'Darunter');
+    });
+    await check('Schreiben während eines langsamen Veröffentlichens', async () => {
+      await page.route('**/api/publish', async (r) => { await new Promise((ok) => setTimeout(ok, 1000)); await r.continue(); });
+      await mode('Veröffentlichen');
+      await title.click(); await key('End'); await type(' langsam');
+      await page.locator('.toast', { hasText: 'Veröffentlicht.' }).waitFor();
+      await page.waitForFunction(() => document.querySelector('.save-state').textContent === 'Entwurf gespeichert');
+      assert.equal(await page.locator('.conflict').isVisible(), false);
+      await page.unroute('**/api/publish');
+    });
+    await check('Verlorene Antwort ist kein Konflikt', async () => {
+      let once = true;
+      await page.route('**/api/save', async (r) => { if (!once) return r.continue(); once = false; await r.fetch(); return r.abort(); });
+      await title.click(); await key('End'); await type(' A');
+      await page.waitForFunction(() => document.querySelector('.save-state').classList.contains('is-error'));
+      await type('B');
+      await page.waitForFunction(() => document.querySelector('.save-state').textContent === 'Entwurf gespeichert');
+      assert.equal(await page.locator('.conflict').isVisible(), false);
+      assert.equal(await title.innerText(), 'Netz langsam AB');
+      await page.unroute('**/api/save');
+    });
+    if (await page.locator('.conflict').isVisible()) await page.getByRole('button', { name: 'Meine Fassung behalten' }).click();
+    assert.deepEqual(wrong, []);
+    problems.splice(0, problems.length, ...problems.filter((x) => !/ERR_FAILED/.test(x))); // die absichtlich verlorene Antwort
+    await mode('Formular');
+    await publish();
+  });
+
   await step('Eingefügtes aus dem Web wird gesäubert', async () => {
     await page.goto(base + '/admin/pages');
     await page.getByRole('link', { name: 'Unsere Brote' }).click();

@@ -17,6 +17,7 @@ const Editor = (() => {
 
   // ---- Speichern -------------------------------------------------------------------------
   let lastHtml, dirty = false, running = null, timer = null, blocked = false;
+  let unsure = null; // Stand, dessen Antwort verloren ging: Er wird zuerst wiederholt, damit der Server ihn wiedererkennt
 
   const say = (text, error = false) => { stateEl.textContent = text; stateEl.classList.toggle('is-error', error); };
 
@@ -98,23 +99,30 @@ const Editor = (() => {
     timer = setTimeout(save, wait);
   }
 
+  const state = () => JSON.stringify({ ...doc, slug: autoSlug ? '' : doc.slug });
   /** Läuft nie doppelt; was währenddessen geändert wird, folgt im nächsten Durchgang. */
   function save() {
     clearTimeout(timer);
     if (running) return running.then(() => (dirty && !blocked ? save() : undefined));
     if (!dirty) return Promise.resolve(true);
     dirty = false;
-    running = Cms.send(`${D.api}/save`, { id: D.id, lang: D.lang, version: D.version, doc: { ...doc, slug: autoSlug ? '' : doc.slug } })
+    const latest = state();
+    const sent = unsure ?? latest;
+    running = Cms.send(`${D.api}/save`, { id: D.id, lang: D.lang, version: D.version, doc: JSON.parse(sent) })
       .then((r) => {
+        unsure = null;
+        if (sent !== latest) dirty = true;
         D.version = r.version;
         D.status = r.status;
         if (doc.slug !== r.slug && (autoSlug || doc.slug === '')) { doc.slug = r.slug; if (!dirty) now = JSON.stringify(doc); const f = panel.querySelector('.slug-input'); if (f && f !== document.activeElement) f.value = r.slug; }
         lastHtml = r.html;
         if (!dirty) { draw(r.html); say(T('Entwurf gespeichert')); }
         showStatus();
+        if (dirty && !blocked) timer = setTimeout(save, 0);
         return true;
       }, (e) => {
         dirty = true;
+        unsure = e.status === 0 || e.status >= 500 ? sent : null;
         if (e.status === 409) conflict(e);
         else if (e.status === 401) say(T('Du bist abgemeldet. Melde dich in einem neuen Tab an, dann geht es hier weiter.'), true);
         else say(T('Noch nicht gespeichert: %s', e.message), true);
@@ -138,15 +146,22 @@ const Editor = (() => {
     document.activeElement?.blur();
     publishBtn.disabled = true;
     while (dirty || running) { if (await save() === false) { publishBtn.disabled = false; return; } }
+    const sent = state();
     try {
-      const r = await Cms.send(`${D.api}/publish`, { id: D.id, lang: D.lang, version: D.version });
+      const sending = Cms.send(`${D.api}/publish`, { id: D.id, lang: D.lang, version: D.version });
+      running = sending.catch(() => {}).finally(() => { running = null; }); // Speichern wartet, bis die neue Version bekannt ist
+      const r = await sending;
       D.version = r.version;
       D.status = r.status;
-      say(T('Alles gespeichert'));
+      if (!dirty) say(T('Alles gespeichert'));
       root.querySelector('a[data-if-live]').href = r.url;
       Cms.toast(T('Veröffentlicht.'), h('a', { href: r.url, target: '_blank', rel: 'noopener' }, T('Seite ansehen')));
     } catch (e) {
-      if (e.status === 409) conflict(e); else say(e.message, true);
+      if (e.status === 409) conflict(e);
+      else {
+        say(e.message, true);
+        if (e.status === 0 || e.status >= 500) { unsure = sent; dirty = true; clearTimeout(timer); timer = setTimeout(save, 5000); }
+      }
     }
     showStatus();
   });
@@ -284,7 +299,9 @@ const Editor = (() => {
       const tag = { H1: 'H2', H5: 'H4', H6: 'H4', DIV: 'P' }[n.tagName] || n.tagName;
       if (!ALLOWED.has(tag) || (tag === 'P' && n.querySelector('p,div,ul,ol,table,h1,h2,h3'))) { copy(n, to); return; }
       const el = document.createElement(tag);
-      if (tag === 'A' && /^(https?:|mailto:|tel:)/i.test(n.getAttribute('href') || '')) el.setAttribute('href', n.getAttribute('href'));
+      // data-href trägt in der Vorschau das eigentliche Ziel, zum Beispiel page:3
+      const href = tag === 'A' && [n.dataset.href, n.getAttribute('href')].find((x) => /^(https?:|mailto:|tel:|(page|file):\d+$|\/(?!\/))/i.test(x || ''));
+      if (href) el.setAttribute('href', href);
       copy(n, el);
       to.append(el);
     });
@@ -307,20 +324,29 @@ const Editor = (() => {
     const run = (cmd, arg) => { area.focus(); page.execCommand('styleWithCSS', false, false); lift(); page.execCommand(cmd, false, arg); lift(); update(); reflect(); };
     /** Browser legen Listen in den Absatz, aus dem sie entstehen. Das ist kein gültiges HTML und zerlegt später Tabellen. */
     const lift = () => {
-      const bad = [...area.querySelectorAll('p')].filter((p) => p.querySelector('ul,ol,table,p,h2,h3'));
+      const bad = [...area.querySelectorAll('p,h2,h3,h4')].filter((p) => p.querySelector('ul,ol,table,p,h2,h3'));
       if (!bad.length) return;
       const { anchorNode, anchorOffset, focusNode, focusOffset } = getSelection();
       bad.forEach((p) => {
         let line = null;
         [...p.childNodes].forEach((n) => {
-          if (/^(UL|OL|TABLE|P|H2|H3)$/.test(n.nodeName)) { line = null; p.before(n); } else { if (!line) { line = page.createElement('p'); p.before(line); } line.append(n); }
+          if (/^(UL|OL|TABLE|P|H2|H3)$/.test(n.nodeName)) { line = null; p.before(n); } else { if (!line) { line = page.createElement(p.tagName); p.before(line); } line.append(n); }
         });
         p.remove();
       });
       if (area.contains(anchorNode) && area.contains(focusNode)) getSelection().setBaseAndExtent(anchorNode, anchorOffset, focusNode, focusOffset);
     };
     const inTag = (tag) => { let n = getSelection().anchorNode; while (n && n !== area) { if (n.tagName === tag) return n; n = n.parentNode; } return null; };
-    const block = (tag) => () => run('formatBlock', inTag(tag.toUpperCase()) ? 'p' : tag);
+    const block = (tag) => () => {
+      const list = inTag('LI')?.parentNode.tagName; // Überschriften in Listen gibt es nicht: erst den Punkt herauslösen
+      if (list) run(list === 'OL' ? 'insertOrderedList' : 'insertUnorderedList');
+      run('formatBlock', inTag(tag.toUpperCase()) ? 'p' : tag);
+    };
+    const table = () => {
+      const around = inTag('TABLE');
+      if (around) { const p = h('p', {}, h('br')); around.after(p); getSelection().collapse(p, 0); } // keine Tabelle in der Tabelle, sondern darunter
+      run('insertHTML', `<table><tbody>${'<tr><td><br></td><td><br></td></tr>'.repeat(3)}</tbody></table><p><br></p>`);
+    };
     const tools = [
       [T('Fett'), h('b', {}, T('Fett')[0]), () => run('bold'), () => page.queryCommandState('bold')],
       [T('Kursiv'), h('i', {}, T('Kursiv')[0]), () => run('italic'), () => page.queryCommandState('italic')],
@@ -329,7 +355,7 @@ const Editor = (() => {
       [T('Liste mit Punkten'), T('• Liste'), () => run('insertUnorderedList'), () => !!inTag('UL')],
       [T('Nummerierte Liste'), T('1. Liste'), () => run('insertOrderedList'), () => !!inTag('OL')],
       [T('Link setzen oder ändern'), T('Link'), askLink, () => !!inTag('A')],
-      [T('Tabelle einfügen'), T('Tabelle'), () => run('insertHTML', `<table><tbody>${'<tr><td><br></td><td><br></td></tr>'.repeat(3)}</tbody></table><p><br></p>`), null],
+      [T('Tabelle einfügen'), T('Tabelle'), table, null],
     ];
     const buttons = tools.map(([name, face, fn, on]) => { const b = h('button', { type: 'button', 'aria-label': name, title: name, 'aria-pressed': on ? 'false' : false, onmousedown: (e) => e.preventDefault(), onclick: fn }, face); b.isOn = on; return b; });
     const reflect = () => { if (area.contains(getSelection().anchorNode)) buttons.forEach((b) => b.isOn && b.setAttribute('aria-pressed', b.isOn())); };

@@ -1,13 +1,15 @@
 <?php
 use EasyCms\{Content, I18n, Ui};
 $groups = ['main' => t('Im Hauptmenü'), 'footer' => t('In der Fußzeile'), 'none' => t('In keinem Menü')];
+$templates = ['' => [t('Leere Seite'), 'xt'], 'home' => [t('Startseite'), 'p3sqd'], 'services' => [t('Leistungen'), 'c3nqs'], 'about' => [t('Über uns'), 'ht3s'], 'prices' => [t('Preise'), 'c3qs'], 'portfolio' => [t('Arbeiten zeigen'), 'fg3s'], 'event' => [t('Veranstaltung'), 'ft3q']];
 $def = $langs[0];
 $name = static fn(array $e) => ($e['texts'][$def] ?? reset($e['texts']))['draft']['title'] ?? '–';
 $tops = array_filter($entries, static fn($e) => $e['parent_id'] === null && !$e['is_home']);
 ?>
 <header class="head"><h1><?= e(t('Seiten')) ?></h1>
 <form method="post" action="<?= e($app->url('/admin/pages/new')) ?>" class="inline-new"><input type="hidden" name="_csrf" value="<?= e($csrf) ?>"><input type="hidden" name="type" value="page">
-<label><?= e(t('Titel der neuen Seite')) ?><input name="title" required maxlength="200"></label><label><?= e(t('Wo steht die Seite?')) ?><select name="nav"><?php foreach ($groups as $g => $gl): ?><option value="<?= $g ?>"><?= e($gl) ?></option><?php endforeach ?></select></label><button class="button"><?= e(t('Seite anlegen')) ?></button></form></header>
+<label><?= e(t('Titel der neuen Seite')) ?><input name="title" required maxlength="200"></label><label><?= e(t('Wo steht die Seite?')) ?><select name="nav"><?php foreach ($groups as $g => $gl): ?><option value="<?= $g ?>"><?= e($gl) ?></option><?php endforeach ?></select></label><button class="button"><?= e(t('Seite anlegen')) ?></button>
+<fieldset class="templates"><legend><?= e(t('Vorlage')) ?></legend><div><?php foreach ($templates as $k => [$n, $rows]): ?><label class="choice"><input type="radio" name="template" value="<?= $k ?>"<?= $k === '' ? ' checked' : '' ?>><span class="mini" aria-hidden="true"><?php foreach (str_split($rows) as $r): ?><i class="m-<?= $r ?>"></i><?php endforeach ?></span><span><?= e($n) ?></span></label><?php endforeach ?></div></fieldset></form></header>
 <?php foreach ($groups as $nav => $label): $in = array_values(array_filter($entries, static fn($e) => $e['nav'] === $nav)); ?>
 <section aria-labelledby="g-<?= $nav ?>"><h2 id="g-<?= $nav ?>"><?= e($label) ?></h2>
 <?php if (!$in): ?><p class="muted"><?= e(t('Hier ist noch keine Seite.')) ?></p><?php else: ?>

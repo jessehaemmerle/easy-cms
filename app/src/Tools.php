@@ -75,9 +75,10 @@ final class Tools
             'set_image_alt' => ['title' => 'Describe an image', 'args' => ['id' => $int('Media id.'), 'alt' => $byLang('What the image shows.')], 'required' => ['id', 'alt'], 'description' => 'Sets the alternative text of an image.'],
             'update_site_settings' => ['title' => 'Change site texts', 'destructive' => true, 'admin' => true, 'args' => ['site_name' => $byLang('Name of the website.'), 'tagline' => $byLang('Short line about the site.'), 'footer' => $byLang('Text in the footer.'), 'news_title' => $byLang('Heading of the news page.')],
                 'description' => 'Changes name, tagline, footer text or the title of the news page.'],
-            'update_design' => ['title' => 'Change the design', 'destructive' => true, 'admin' => true, 'args' => ['style' => $str('klar: light and plain, warm: soft and rounded, magazin: strong typography, nacht: dark; or an id from own_themes. Own themes bring their own colours and typefaces, change those with save_theme.'),
-                'accent' => $str('Accent colour as #rrggbb. Readable text colours are derived automatically.'), 'font' => $str('Typeface.', ['enum' => Settings::FONTS]), 'logo' => ['type' => ['integer', 'null'], 'description' => 'Media id of the logo; null shows the site name.']],
-                'description' => 'Changes style, colour, typeface or logo of the whole website, or puts an own theme online.'],
+            'update_design' => ['title' => 'Change the design', 'destructive' => true, 'admin' => true, 'args' => ['style' => $str('klar: light and plain, warm: soft and rounded, magazin: strong typography, nacht: dark blue, atelier: cool grey, square and airy (galleries, architects), garten: pale green with leaf-shaped images (nature, food, care), fest: bold outlines and hard shadows (events, children), salon: elegant and rosy with arched images (beauty, weddings), werkstatt: condensed headings and cut corners (trades, industry), abend: deep green with warm light (restaurants, bars, hotels); or an id from own_themes. Accent and font stay as they are unless you send them too; intended pairs: ' . implode(', ', array_map(static fn($k, $v) => "$k $v[accent] $v[font]", array_keys(Theme::SUGGEST), Theme::SUGGEST)) . '. Own themes bring their own colours and typefaces, change those with save_theme.'),
+                'accent' => $str('Accent colour as #rrggbb. Readable text colours are derived automatically.'), 'font' => $str('Typeface.', ['enum' => Settings::FONTS]), 'logo' => ['type' => ['integer', 'null'], 'description' => 'Media id of the logo; null shows the site name.'],
+                'header' => $str('normal: name left, menu right. center: both centred. over: lies on the picture when a page opens with a full hero.', ['enum' => Settings::HEADERS])],
+                'description' => 'Changes style, colour, typeface, header or logo of the whole website, or puts an own theme online.'],
             'get_theme' => ['title' => 'Read an own theme', 'read' => true, 'args' => ['theme' => $theme], 'required' => ['theme'], 'description' => 'All values of an own theme including its CSS.'],
             'save_theme' => ['title' => 'Create or change a theme', 'destructive' => true, 'admin' => true, 'args' => ['theme' => $str('Id of the own theme to change. Left out: creates a new one.'), 'name' => $str('Name shown on the design page.'),
                 'base' => $str('Built-in style it builds on: its shapes for header, cards, quotes and footer.', ['enum' => Settings::STYLES]), 'accent' => $str('Accent colour for buttons as #rrggbb.'),
@@ -214,6 +215,7 @@ final class Tools
         $s = $this->app->settings();
         $c = $this->app->content();
         $posts = $c->list('post');
+        [$common, $types] = Blocks::reference();
         return [
             'site_name' => (object) $s->get('site_name'), 'tagline' => (object) $s->get('tagline'), 'footer' => (object) $s->get('footer'), 'url' => $this->app->absolute('/'),
             'languages' => $s->langs(), 'default_language' => $s->defaultLang(), 'design' => $s->get('design'),
@@ -222,7 +224,9 @@ final class Tools
             'posts' => array_map($this->summary(...), array_slice($posts, $offset, 100)), 'posts_total' => count($posts),
             'trash' => array_map($this->summary(...), [...$c->list('page', true), ...$c->list('post', true)]),
             'own_themes' => array_map(static fn($k, $t) => ['theme' => $k, 'name' => $t['name'], 'active' => $s->get('design')['style'] === $k], array_keys($themes = $this->app->custom()->all('theme')), $themes),
-            'block_types' => Blocks::reference(),
+            'fields_of_every_block' => ['note' => 'Optional on every block except divider, and on a hero only with layout split, center or collage. background gives the block a full-width coloured area with matching text colours; image needs background_image.'] + $common,
+            'design_advice' => 'A page looks designed when sections differ: open with a hero (full, panel or collage if there are good images, center without), let backgrounds alternate with plain sections, use dark or accent once or twice per page, prefer specific blocks (features, steps, prices, testimonials, stats) over long text, and close with a cta or contact block. Do not invent facts, numbers, prices or testimonials.',
+            'block_types' => $types,
         ];
     }
 
@@ -388,7 +392,7 @@ final class Tools
     private function saveBlock(array $a): array
     {
         $r = $this->app->custom()->saveBlock($a['type'] ?? null, array_diff_key($a, ['type' => 1]), $this->by);
-        return ['type' => $r['key'], 'change_id' => $r['change_id'], 'fields' => Blocks::reference()[$r['key']]['fields'], 'used_on' => $this->app->custom()->usedIn($r['key'])];
+        return ['type' => $r['key'], 'change_id' => $r['change_id'], 'fields' => Blocks::reference()[1][$r['key']]['fields'], 'used_on' => $this->app->custom()->usedIn($r['key'])];
     }
 
     /** Einheitliche Antwort nach einer Änderung. */

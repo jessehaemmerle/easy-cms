@@ -21,6 +21,34 @@ document.addEventListener('click', (e) => {
   frame.focus();
 });
 
+// Karussell: Knöpfe und Pfeiltasten blättern, die Zahl zeigt, wo man ist. Ohne Skript bleibt die Reihe wischbar.
+const places = (box) => {
+  const list = [...box.querySelectorAll('.slide')];
+  const left = box.getBoundingClientRect().left;
+  const at = list.reduce((a, x, i) => (Math.abs(x.getBoundingClientRect().left - left) < Math.abs(list[a].getBoundingClientRect().left - left) ? i : a), 0);
+  return { list, at, end: box.scrollLeft + box.clientWidth >= box.scrollWidth - 4 };
+};
+const turn = (box, by) => {
+  const { list, at, end } = places(box);
+  if (!list.length) return;
+  const to = by > 0 && end ? 0 : by < 0 && box.scrollLeft < 4 ? list.length - 1 : Math.min(Math.max(at + by, 0), list.length - 1);
+  box.scrollBy({ left: list[to].getBoundingClientRect().left - box.getBoundingClientRect().left });
+};
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-slide]');
+  if (b) turn(b.closest('.carousel').querySelector('.slides'), Number(b.dataset.slide));
+});
+document.addEventListener('keydown', (e) => {
+  const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+  if (by && e.target.classList?.contains('slides') && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); turn(e.target, by); }
+});
+document.addEventListener('scroll', (e) => {
+  const count = e.target.classList?.contains('slides') && e.target.parentElement.querySelector('.slide-at');
+  if (!count) return;
+  const { list, at, end } = places(e.target);
+  count.textContent = `${end ? list.length : at + 1} / ${list.length}`;
+}, true);
+
 // Bausteine mit eigenem Skript laufen in abgeschlossenen Rahmen. Sie dürfen nur zwei Dinge: ihre Höhe melden
 // und nach einem Klick ein Ziel öffnen, das im Baustein als Link steht.
 addEventListener('message', (e) => {

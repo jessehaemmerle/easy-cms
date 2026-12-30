@@ -1,6 +1,6 @@
 <?php
 use EasyCms\{Settings, Theme, Ui};
-$names = ['klar' => t('Klar'), 'warm' => t('Warm'), 'magazin' => t('Magazin'), 'nacht' => t('Nacht'), 'figtree' => 'Figtree', 'source-serif' => 'Source Serif', 'bricolage' => 'Bricolage Grotesque', 'atkinson' => 'Atkinson Hyperlegible'];
+$names = array_map(static fn($s) => $s[0], Ui::styles()) + Ui::fonts();
 $colors = ['bg' => t('Hintergrund'), 'soft' => t('Flächen'), 'text' => t('Text'), 'muted' => t('Nebentext'), 'line' => t('Linien')];
 $sizes = [
     'corners' => [t('Ecken'), ['none' => t('Eckig'), 'small' => t('Leicht gerundet'), 'large' => t('Gerundet'), 'round' => t('Rund')]],

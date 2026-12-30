@@ -42,7 +42,7 @@ $pageTitle = $is_home ? $site_name . ($tagline !== '' ? " – $tagline" : '') : 
 <?php endif ?>
 <script src="<?= e($app->url('/assets/site.js?v=' . EASYCMS_VERSION)) ?>" defer></script>
 </head>
-<body>
+<body<?= $header !== 'normal' ? ' class="head-' . e($header) . '"' : '' ?>>
 <a class="skip" href="#main"><?= $s('skip') ?></a>
 <?php if (empty($bare)): ?><header class="site-head">
   <a class="brand" href="<?= e($home) ?>"><?php if ($logo !== ''): ?><?= $logo ?><span class="vh"><?= e($site_name) ?></span><?php else: ?><?= e($site_name) ?><?php endif ?></a>

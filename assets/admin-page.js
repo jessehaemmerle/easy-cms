@@ -276,7 +276,7 @@ Editor.start((() => {
       });
       if (section) {
         const far = (c) => { const r = c.getBoundingClientRect(); return Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom)); };
-        box = [...section.children].sort((a, b) => far(a) - far(b))[0];
+        box = E.colsOf(section).sort((a, b) => far(a) - far(b))[0];
         [parent, col] = [section.dataset.block, Number(box.dataset.col)];
       }
     }
@@ -347,14 +347,13 @@ Editor.start((() => {
 
   // ---- Seitenleiste -----------------------------------------------------------------------
   function palette() {
-    const group = (title, list) => (list.length ? [h('h2', {}, title), h('div', { class: 'palette' }, list.map(([type, s]) => {
+    const group = ([title, list]) => [h('h3', {}, title), h('div', { class: 'palette' }, list.map(([type, s]) => {
       const what = { type, label: s.label };
       const b = h('button', { type: 'button', title: s.help || false, onclick: () => { if (!what.moved) insert(type, spot(type)); } }, s.label);
       b.addEventListener('pointerdown', (e) => drag(e, b, what, false));
       return b;
-    }))] : []);
-    const all = E.kinds(false);
-    return [...group(T('Bausteine'), all.filter(([, s]) => !s.own)), h('p', { class: 'help' }, T('Zieh einen Baustein auf die Seite oder klick ihn an.')), ...group(T('Eigene Bausteine'), all.filter(([, s]) => s.own))];
+    }))];
+    return [h('h2', {}, T('Bausteine')), h('p', { class: 'help' }, T('Zieh einen Baustein auf die Seite oder klick ihn an.')), ...E.groups(E.kinds(false)).flatMap(group)];
   }
 
   /** Verschieben ohne Ziehen: Ziel aus einer Liste wählen. */
@@ -376,12 +375,12 @@ Editor.start((() => {
     if (!at) { box.replaceChildren(...palette(), h('h2', {}, T('Angaben zur Seite')), E.about); tools(); return; }
     const { block } = at;
     const s = schema[block.type];
-    const fields = Object.entries(s.fields).filter(([, f]) => !f.inline);
+    const fields = E.fields(s.fields, block);
     box.replaceChildren(...[
       h('button', { type: 'button', class: 'quiet side-back', onclick: () => { select(null); box.querySelector('.palette button')?.focus(); } }, h('span', { 'aria-hidden': 'true' }, '← '), T('Alle Bausteine')),
       h('h2', {}, s.label),
       E.retired(s),
-      ...fields.map(([k, f]) => E.field(f, block, k)),
+      ...fields,
       fields.length ? null : h('p', { class: 'help' }, block.type === 'divider' ? T('Hier gibt es nichts einzustellen.') : T('Den Inhalt schreibst du direkt auf der Seite.')),
       destination(at),
       h('div', { class: 'card-foot' }, h('button', { type: 'button', class: 'quiet', onclick: () => double(block.id) }, T('Verdoppeln')), h('button', { type: 'button', class: 'danger', onclick: () => drop(block.id) }, T('Löschen'))),
@@ -543,7 +542,7 @@ Editor.start((() => {
         parent.querySelector(':scope > .empty-hint')?.remove();
         if (el.previousElementSibling !== last || el.parentElement !== parent) { if (last) last.after(el); else parent.prepend(el); }
         last = el;
-        if (b.type === 'columns') b.columns.forEach((c, n) => { if (el.children[n]) line(el.children[n], c, null); });
+        if (b.type === 'columns') b.columns.forEach((c, n) => { const col = E.colsOf(el)[n]; if (col) line(col, c, null); });
       });
       line(main, doc.blocks, main.querySelector(':scope > .page-head'));
     },

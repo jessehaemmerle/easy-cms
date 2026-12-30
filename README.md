@@ -3,8 +3,9 @@
 Einfaches CMS für die Erstellung von Webseiten mit KI-Assistent. Es läuft auf normalem Webhosting: Dateien hochladen, Adresse im Browser öffnen, fünf Felder ausfüllen.
 
 - **Seiten aus Bausteinen:** Du schreibst direkt auf der Seite und ziehst Bausteine an ihren Platz, auch nebeneinander in Spalten. Wer lieber Felder ausfüllt, schaltet auf „Formular“ um. Gespeichert wird laufend als Entwurf, online geht es mit „Veröffentlichen“.
+- **Ansprechend ohne Vorkenntnisse:** Zehn Stile mit passenden Farben und Schriften, sechs Arten von Titelbereichen, Karussell, Buttons, Vorteile mit Symbolen, Preise, Kundenstimmen, Team und mehr. Jeder Abschnitt kann einen eigenen Hintergrund haben, der Text bleibt dabei von selbst lesbar. Neue Seiten beginnen auf Wunsch mit einer fertigen Vorlage.
 - **Claude arbeitet mit:** Du verbindest dein Claude-Konto und sagst im Chat, was sich ändern soll. Claude veröffentlicht direkt, jede Änderung lässt sich zurücknehmen. Auch eigene Themen und Bausteine baut Claude dir.
-- **Dazu:** Beiträge, Kontaktformular, mehrere Benutzer mit Rollen, mehrsprachige Website, Mediathek, vier Stile und eigene Themen, Versionen, Papierkorb und Sicherung.
+- **Dazu:** Beiträge, Kontaktformular, mehrere Benutzer mit Rollen, mehrsprachige Website, Mediathek, eigene Themen, Versionen, Papierkorb und Sicherung.
 - **Admin-Bereich** auf Deutsch oder Englisch.
 
 ## Was der Webspace braucht
@@ -46,7 +47,12 @@ Klappt etwas nicht, zeigt **Claude → Verbindung testen**, woran es liegt.
 
 - Text anklicken und schreiben. Bei längeren Texten erscheint eine Leiste für Fett, Listen, Links und Tabellen.
 - Bausteine am Griff ziehen oder aus der Liste links auf die Seite. Was sich nicht auf der Seite schreiben lässt, zum Beispiel Anordnung oder Linkziel, steht links beim ausgewählten Baustein.
+- „Gestaltung des Abschnitts“ steht bei fast jedem Baustein: Hintergrund (sanft, Akzentfarbe, dunkel oder ein Bild), Abstand und Ausrichtung.
 - Mit der Tastatur: Tab wählt einen Baustein, Eingabe schreibt, Escape geht zurück, Alt mit ↑ oder ↓ verschiebt, Entf löscht, Strg+Z macht rückgängig. Beim Schreiben setzt Strg+K einen Link, Alt+F10 springt in die Leiste, Tab geht zum nächsten Text des Bausteins.
+
+## Design
+
+Unter **Design** wählst du einen von zehn Stilen, dazu Akzentfarbe, Schrift und Seitenkopf. Hast du Farbe und Schrift noch nicht selbst gewählt, bringt jeder Stil seine passenden mit. Mit „Über dem großen Titelbild“ liegt das Menü auf dem Bild, wenn eine Seite mit so einem Titelbereich beginnt.
 
 ## Eigene Themen und Bausteine
 
@@ -93,8 +99,8 @@ Durchlauf im Browser (braucht Node und Playwright):
 node tests/e2e/run.js
 ```
 
-`bin/build-release.sh` baut das ZIP aus dem letzten Commit. Veröffentlichen: Version in `app/bootstrap.php` erhöhen, auf `main` mergen, dann auf GitHub unter Actions → „Release erstellen“ auf „Run workflow“ klicken. GitHub testet, legt den Tag an und hängt das ZIP ans Release. Ein selbst gepushter Tag wie `v1.1.0` macht dasselbe.
+`bin/build-release.sh` baut das ZIP aus dem letzten Commit. Veröffentlichen: Version in `app/bootstrap.php` erhöhen, auf `main` mergen, dann auf GitHub unter Actions → „Release erstellen“ auf „Run workflow“ klicken. GitHub testet, legt den Tag an und hängt das ZIP ans Release. Ein selbst gepushter Tag wie `v1.2.0` macht dasselbe.
 
 ## Lizenz
 
-[GPL-3.0](LICENSE). Die mitgelieferten Schriften stehen unter der SIL Open Font License, siehe `assets/fonts`.
+[GPL-3.0](LICENSE). Die mitgelieferten Schriften stehen unter der SIL Open Font License, die Symbole stammen von [Lucide](https://lucide.dev) (ISC-Lizenz). Die Lizenztexte liegen in `assets/fonts`.

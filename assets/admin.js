@@ -268,7 +268,17 @@ if (design) {
   const logo = design.elements.logo;
   design.querySelector('.image-field').replaceWith(Cms.imageField(Number(logo.value) || null, conf.media, conf, (id) => { logo.value = id || ''; }));
   const src = new URL(frame.src);
+  // Zu jedem Stil gehört ein Vorschlag für Farbe und Schrift. Selbst gewählte Werte bleiben stehen.
+  let before = conf.suggest[design.elements.style.value];
+  design.addEventListener('change', (e) => {
+    const next = e.target.name === 'style' && conf.suggest[e.target.value];
+    if (!next) return;
+    for (const k of ['accent', 'font']) if (!before || design.elements[k].value === before[k]) design.elements[k].value = next[k];
+    before = next;
+  });
   const paint = async () => {
+    const head = design.elements.header.value;
+    if (frame.contentDocument?.body) frame.contentDocument.body.className = head === 'normal' ? '' : `head-${head}`;
     const style = design.elements.style.value;
     const own = design.querySelector(`[name=style][value="${style}"]`).hasAttribute('data-own');
     design.querySelector('[data-builtin]').hidden = own;

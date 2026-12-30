@@ -4,7 +4,14 @@
 [data-edit].ghost::before{content:attr(data-label)!important;color:inherit;opacity:.6;float:left;height:0;pointer-events:none}
 [data-edit].ghost::after{content:none!important}
 [data-edit].ghost{min-height:1.5em;min-width:6rem}
-summary [data-edit].ghost{display:inline-block}
+summary [data-edit].ghost,.e-price .ghost,a.ghost,.files span.ghost{display:inline-block}
+:is(.e-price,.files) .ghost::before,a.ghost::before{float:none!important;height:auto!important}
+[data-missing]:not(.ghost)::after{content:attr(data-missing);display:inline-block;margin-left:.6em;padding:.1em .55em;border-radius:1em;background:#fff3d6;color:#6b4300;font:650 .75rem/1.5 system-ui,sans-serif;vertical-align:middle}
+[data-missing]:not(.ghost){outline:2px dashed #b57a1f;outline-offset:2px}
+.view-tiles .cards li::before{pointer-events:none}
+.is-editing .e-slide:has(>.ghost-image) .e-slide-text{pointer-events:none}.is-editing .e-slide-text>*{pointer-events:auto}
+:is(.e-slide,.view-tiles .cards li)>.ghost-image{place-items:start center;padding-top:1.6rem}
+.files .ghost-image{min-height:0;padding:.8rem}
 .ghost-image{font:650 1rem/1.4 system-ui,sans-serif;display:grid;place-items:center;width:100%;min-height:8rem;background:var(--soft);color:var(--text);border:2px dashed var(--muted);border-radius:.5rem;cursor:pointer}
 html{-webkit-tap-highlight-color:transparent}
 .own-frame{pointer-events:none}

@@ -135,8 +135,8 @@ Editor.start((() => {
     editing.store(plain(editing.el));
   }
 
-  async function pickImage(id, path) {
-    const got = await Cms.pick('image', D);
+  async function pickFile(id, path, kind) {
+    const got = await Cms.pick(kind, D);
     if (!got || !E.locate(id)) return;
     media[got.id] = got;
     put(E.locate(id).block, path, got.id);
@@ -440,7 +440,7 @@ Editor.start((() => {
       if (e.target.closest('a,button,summary,[data-block]')) e.preventDefault();
       const pick = e.target.closest('[data-pick]');
       select(blockOf(e.target));
-      if (pick) pickImage(blockOf(pick), pick.dataset.pick);
+      if (pick) pickFile(blockOf(pick), pick.dataset.pick, pick.dataset.kind || 'image');
     }, true);
     on('focusin', (e) => {
       if (e.target === ui.host) return;

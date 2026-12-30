@@ -62,12 +62,23 @@ trait DesignBlocks
     {
         $out = [];
         foreach ($buttons as [$label, $link, $path, $class]) {
-            $href = $this->href($link);
-            if ($label !== '' && $href !== null) {
-                $out[] = '<a class="' . ($class === 'is-plain' ? 'e-more' : trim("button $class")) . '" href="' . e($href) . '"' . $this->mark($path) . '>' . e($label) . '</a>';
-            }
+            $out[] = $this->link($label, $link, $path, $class === 'is-plain' ? 'e-more' : trim("button $class"));
         }
-        return $out === [] ? '' : '<p' . (count($out) > 1 ? ' class="e-buttons"' : '') . '>' . implode(' ', $out) . '</p>';
+        $out = array_filter($out);
+        $class = trim((count($out) > 1 ? 'e-buttons' : '') . (implode('', array_column($buttons, 0)) === '' ? ' ghost' : ''));
+        return $out === [] ? '' : '<p' . ($class !== '' ? " class=\"$class\"" : '') . '>' . implode(' ', $out) . '</p>';
+    }
+
+    /** Beschrifteter Verweis. Ohne Ziel oder Beschriftung gibt es ihn nur im Editor, dort mit dem Hinweis, was fehlt. */
+    private function link(string $label, string $link, string $path, string $class = ''): string
+    {
+        $href = $this->href($link);
+        if (!$this->edit && ($label === '' || $href === null)) {
+            return '';
+        }
+        $missing = !$this->edit ? '' : ($href === null ? t('Ziel fehlt') : ($this->waits($link) ? t('Zielseite ist noch nicht online') : ''));
+        $class = trim($class . ($label === '' ? ' ghost' : ''));
+        return '<a' . ($class !== '' ? " class=\"$class\"" : '') . ' href="' . e($href ?? '#') . '"' . $this->mark($path) . ($missing !== '' ? ' data-missing="' . e($missing) . '"' : '') . '>' . e($label) . '</a>';
     }
 
     private function blockButtons(array $b): string
@@ -95,13 +106,13 @@ trait DesignBlocks
 
     private function intro(array $b): string
     {
-        return $this->heading($b) . (isset($b['text']) ? $this->para($b['text'], 'text', 'e-intro') : '');
+        return (isset($b['heading']) ? $this->heading($b) : '') . (isset($b['text']) ? $this->para($b['text'], 'text', 'e-intro') : '');
     }
 
     private function blockCarousel(array $b): string
     {
         $stage = $b['view'] === 'stage';
-        $list = $this->listing(['heading' => '', 'items' => $b['items']], 'ul', 'e-slide-list', fn($x, $i) => '<li class="e-slide' . ($stage ? ' e-tone-image' : '') . '">'
+        $list = $this->listing(['items' => $b['items']], 'ul', 'e-slide-list', fn($x, $i) => '<li class="e-slide' . ($stage ? ' e-tone-image' : '') . '">'
             . $this->pick("items.$i.image", $this->img($x['image'], $stage ? '(min-width: 72rem) 68rem, (max-aspect-ratio: 1/1) 150vw, 100vw' : '(min-width: 60rem) 22rem, 80vw')) . '<div class="e-slide-text">' . $this->el('h3', $x['title'], "items.$i.title") . $this->para($x['text'], "items.$i.text")
             . $this->buttonRow([[$x['button_label'], $x['button_link'], "items.$i.button_label", $stage ? '' : 'is-plain']]) . '</div></li>');
         if ($list === '') {
@@ -125,7 +136,7 @@ trait DesignBlocks
 
     private function blockTestimonials(array $b): string
     {
-        return $this->listing($b, 'ul', 'e-voices', fn($x, $i) => '<li><figure><blockquote>' . $this->para($x['text'], "items.$i.text") . '</blockquote><figcaption>' . $this->img($x['image'], '4rem')
+        return $this->listing($b, 'ul', 'e-voices', fn($x, $i) => '<li><figure><blockquote>' . $this->para($x['text'], "items.$i.text") . '</blockquote><figcaption>' . ($x['image'] ? $this->pick("items.$i.image", $this->img($x['image'], '4rem')) : '')
             . '<span>' . $this->el('strong', $x['name'], "items.$i.name") . $this->el('span', $x['role'], "items.$i.role") . '</span></figcaption></figure></li>');
     }
 

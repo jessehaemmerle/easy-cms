@@ -232,4 +232,69 @@ final class DesignTest extends CmsTestCase
             self::assertStringContainsString('id="contact"', $html);
         }
     }
+
+    /** So zeigt der Editor eine Seite aus halb ausgefüllten Bausteinen. */
+    private function draft(array ...$blocks): string
+    {
+        $this->login();
+        $r = $this->app->content()->create('page', 'de', ['title' => 'Probe', 'blocks' => $blocks], $this->admin, [], false);
+        preg_match('~<main.*</main>~s', $this->req('GET', "/admin/preview?id={$r['id']}&lang=de")->body, $m);
+        return $m[0];
+    }
+
+    /** Wer eine Beschriftung schreibt, sieht den Button sofort, auch wenn das Ziel noch fehlt. Online erscheint er erst mit Ziel. */
+    public function testEditorShowsButtonsWithoutTarget(): void
+    {
+        $one = ['button_label' => 'Knopf'];
+        $blocks = [
+            'buttons' => [['type' => 'buttons', 'items' => [['label' => 'Knopf']]], 'items.0.label'],
+            'hero' => [['type' => 'hero', 'heading' => 'A', 'button2_label' => 'Knopf'], 'button2_label'],
+            'cta' => [['type' => 'cta', 'heading' => 'A'] + $one, 'button_label'],
+            'image_text' => [['type' => 'image_text', 'heading' => 'A'] + $one, 'button_label'],
+            'carousel' => [['type' => 'carousel', 'items' => [['title' => 'A'] + $one]], 'items.0.button_label'],
+            'prices' => [['type' => 'prices', 'items' => [['title' => 'A'] + $one]], 'items.0.button_label'],
+            'cards' => [['type' => 'cards', 'items' => [['title' => 'A', 'link_label' => 'Knopf']]], 'items.0.link_label'],
+        ];
+        foreach ($blocks as $type => [$b, $path]) {
+            $html = $this->draft($b);
+            self::assertMatchesRegularExpression('~<a [^>]*data-edit="' . preg_quote($path) . '"[^>]*data-missing="Ziel fehlt"[^>]*>Knopf</a>~', $html, $type);
+            self::assertStringNotContainsString('noch leer', $html, $type);
+            self::assertStringNotContainsString('Knopf', $this->show($b), "$type online");
+        }
+        // Mit Ziel verschwindet der Hinweis; ein gelöschtes Ziel meldet sich wieder.
+        self::assertStringNotContainsString('data-missing', $this->draft(['type' => 'buttons', 'items' => [['label' => 'Knopf', 'link' => '/kontakt']]]));
+        self::assertStringContainsString('data-missing', $this->draft(['type' => 'buttons', 'items' => [['label' => 'Knopf', 'link' => 'page:999']]]));
+        // Zeigt er auf einen Entwurf, fehlt er online. Auch das steht dabei, bis die Seite veröffentlicht ist.
+        $to = $this->app->content()->create('page', 'de', ['title' => 'Ziel', 'blocks' => []], $this->admin, [], false)['id'];
+        $b = ['type' => 'buttons', 'items' => [['label' => 'Knopf', 'link' => "page:$to"]]];
+        self::assertStringContainsString('data-missing="Zielseite ist noch nicht online"', $this->draft($b));
+        self::assertStringNotContainsString('Knopf', $this->show($b));
+        // Frisch eingefügt steht schon ein Button zum Beschriften da.
+        self::assertMatchesRegularExpression('~<a class="button ghost"[^>]*data-edit="items.0.label"~', $this->draft(['type' => 'buttons', 'items' => [[]]]));
+        // Ohne Beschriftung nimmt die Zeile keinen Platz weg.
+        self::assertStringContainsString('<p class="ghost"><a class="button ghost"', $this->draft(['type' => 'cta', 'heading' => 'A']));
+    }
+
+    /** Kein Baustein behauptet „noch leer“, wenn schon etwas darin steht, und er sagt, was noch fehlt. */
+    public function testEditorNeverHidesWhatWasTyped(): void
+    {
+        $html = $this->draft(['type' => 'files', 'heading' => 'Unterlagen', 'items' => [['label' => 'Preisliste']]]);
+        self::assertStringContainsString('Preisliste', $html);
+        self::assertStringContainsString('Unterlagen', $html);
+        self::assertStringContainsString('data-pick="items.0.file" data-kind="pdf"', $html);
+        $html = $this->draft(['type' => 'video', 'title' => 'Rundgang']);
+        self::assertStringContainsString('Rundgang', $html);
+        self::assertStringContainsString('YouTube oder Vimeo', $html);
+        $html = $this->draft(['type' => 'news', 'heading' => 'Neuigkeiten']);
+        self::assertStringContainsString('Neuigkeiten', $html);
+        self::assertStringContainsString('sobald einer veröffentlicht ist', $html);
+        self::assertSame(1, substr_count($this->draft(['type' => 'carousel', 'items' => [[]]]), 'data-edit="heading"'));
+        // Alle Einträge gelöscht: Die Überschrift bleibt stehen.
+        foreach (['carousel', 'features', 'stats', 'testimonials', 'prices', 'steps', 'team', 'cards', 'faq', 'files'] as $type) {
+            self::assertStringContainsString('Unser Titel', $this->draft(['type' => $type, 'heading' => 'Unser Titel', 'items' => []]), $type);
+        }
+        foreach (['files', 'video', 'news'] as $type) {
+            self::assertStringNotContainsString("block-$type", $this->show(['type' => $type] + ($type === 'video' ? ['title' => 'X'] : ['heading' => 'X'])), "$type online");
+        }
+    }
 }

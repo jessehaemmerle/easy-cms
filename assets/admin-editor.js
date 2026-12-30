@@ -435,11 +435,11 @@ const Editor = (() => {
     return { buttons, reflect, askLink };
   }
 
-  const LABELS = { button_link: 'button_label', button2_link: 'button2_label', link: 'label' };
-  /** Ohne Ziel gibt es online keinen Button. Das soll niemanden überraschen. */
+  const labelOf = (name, defs) => (name === 'link' ? ['link_label', 'label'] : [name.replace(/_link$/, '_label')]).find((k) => k !== name && defs[k]);
+  /** Ohne Ziel oder Beschriftung gibt es online keinen Button. Das soll niemanden überraschen. */
   function buttonHint(data, label, link) {
     const p = h('p', { class: 'help', role: 'status', 'data-check': '' });
-    p.check = () => { p.textContent = data[label] && !data[link] ? T('Der Button erscheint erst, wenn auch ein Ziel gewählt ist.') : ''; };
+    p.check = () => { p.textContent = data[label] && !data[link] ? T('Der Button erscheint erst, wenn auch ein Ziel gewählt ist.') : data[link] && !data[label] ? T('Der Button erscheint erst, wenn er auch eine Beschriftung hat.') : ''; };
     p.check();
     return p;
   }
@@ -447,7 +447,7 @@ const Editor = (() => {
   /** Alle Felder eines Bausteins. „when“ blendet Felder aus, die gerade nichts bewirken; die Gestaltung des Abschnitts steht beisammen. */
   function fields(defs, data) {
     const make = (list) => list.map(([k, f]) => {
-      const el = field(f, data, k);
+      const el = field(f, data, k, defs);
       if (!f.when || !el) return el;
       const wrap = h('div', { 'data-check': '' }, el);
       wrap.check = () => { wrap.hidden = !Object.entries(f.when).every(([on, values]) => values.includes(String(data[on] ?? defs[on].default ?? ''))); };
@@ -478,7 +478,7 @@ const Editor = (() => {
     return box;
   }
 
-  function field(def, data, name) {
+  function field(def, data, name, defs = {}) {
     const set = (v, wait) => { data[name] = v; changed(wait); };
     const v = data[name];
     switch (def.type) {
@@ -495,7 +495,7 @@ const Editor = (() => {
       case 'bool':
         return h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!v, onchange: (e) => set(e.target.checked, 0) }), def.label);
       case 'link':
-        return h('div', { class: 'stack' }, linkField(def.label, v ?? '', (x) => set(x, 0)), LABELS[name] ? buttonHint(data, LABELS[name], name) : null);
+        return h('div', { class: 'stack' }, linkField(def.label, v ?? '', (x) => set(x, 0)), labelOf(name, defs) ? buttonHint(data, labelOf(name, defs), name) : null);
       case 'image':
         return h('div', {}, h('span', { class: 'label' }, def.label), Cms.imageField(v, media, D, (id) => set(id, 0)));
       case 'file': {
@@ -528,7 +528,7 @@ const Editor = (() => {
               h('button', { type: 'button', class: 'icon', disabled: i === 0, 'aria-label': T('%s nach oben', `${def.item_label} ${i + 1}`), onclick: () => { list.splice(i - 1, 0, ...list.splice(i, 1)); changed(0); show(); } }, '↑'),
               h('button', { type: 'button', class: 'icon', disabled: i === list.length - 1, 'aria-label': T('%s nach unten', `${def.item_label} ${i + 1}`), onclick: () => { list.splice(i + 1, 0, ...list.splice(i, 1)); changed(0); show(); } }, '↓'),
               h('button', { type: 'button', class: 'icon', 'aria-label': T('%s löschen', `${def.item_label} ${i + 1}`), onclick: () => { list.splice(i, 1); changed(0); show(); gone(def.item_label); } }, '✕'))),
-            Object.entries(def.fields).map(([k, f]) => field(f, item, k)))),
+            Object.entries(def.fields).map(([k, f]) => field(f, item, k, def.fields)))),
           h('button', { type: 'button', class: 'button is-plain', onclick: () => { list.push({}); changed(0); show(true); } }, T('%s hinzufügen', def.item_label)));
           if (focus) box.querySelector('.item:last-of-type input, .item:last-of-type button')?.focus();
         };

@@ -140,6 +140,11 @@ function png(w, h2, [r, g, b]) {
     assert.equal(await page.locator('.card').count(), 2);
     await page.getByRole('button', { name: 'Rückgängig' }).click();
     assert.equal(await page.locator('.card').count(), 3);
+    // Direkt an der zugeklappten Karte löschen und über die Meldung zurückholen
+    await page.locator('.card').last().getByRole('button', { name: /^Fragen und Antworten.* löschen$/ }).click();
+    assert.equal(await page.locator('.card').count(), 2);
+    await page.locator('.toast').getByRole('button', { name: 'Zurückholen' }).click();
+    assert.equal(await page.locator('.card').count(), 3);
     await page.locator('.card').first().locator('.card-toggle').click();
     await page.locator('.card.is-open').getByRole('button', { name: 'Löschen', exact: true }).click(); // leerer Text vom Anlegen
     await page.locator('.card').nth(1).getByRole('button', { name: /nach oben/ }).click();
@@ -256,6 +261,32 @@ function png(w, h2, [r, g, b]) {
     await page.locator('.side').getByRole('button', { name: 'Löschen', exact: true }).click();
     await settle();
     assert.equal((await order()).filter((x) => x === 'cta').length, 1);
+    // Löschen in der Leiste am Baustein, auch mitten im Schreiben und in einer Spalte
+    const both = await cols();
+    const bin = frame.locator('#cms-ui').getByRole('button', { name: /löschen$/ });
+    await frame.locator('.col .block-quote [data-edit="text"]').click();
+    await shot('46-loeschen');
+    await bin.click();
+    await settle();
+    assert.deepEqual(await cols(), [[], ['text']]);
+    await page.locator('.toast').getByRole('button', { name: 'Zurückholen' }).click();
+    await settle();
+    assert.deepEqual(await cols(), both);
+    await frame.locator('.block-quote.is-selected').waitFor();
+    // Nach einer weiteren Änderung nähme „Zurückholen“ das Falsche zurück
+    await frame.locator('.block-cta').focus();
+    await bin.click();
+    await settle();
+    assert.equal((await order()).includes('cta'), false);
+    await frame.locator('.col .block-quote').focus();
+    await bin.click();
+    await settle();
+    assert.equal(await page.locator('.toast').count(), 1);
+    await page.getByRole('button', { name: 'Rückgängig', exact: true }).click();
+    await page.getByRole('button', { name: 'Rückgängig', exact: true }).click();
+    await settle();
+    assert.equal(await page.locator('.toast').count(), 0);
+    assert.deepEqual(await cols(), both);
     // Bild tauschen
     await page.getByRole('button', { name: 'Alle Bausteine' }).click().catch(() => {});
     await kind('Bild').click();
@@ -1078,6 +1109,15 @@ function png(w, h2, [r, g, b]) {
     await touch.locator('main > [data-block]').first().tap({ position: { x: 5, y: 5 } });
     await shot('32-handy-editor', p);
     const before = await types();
+    await touch.locator('#cms-ui').getByRole('button', { name: /löschen$/ }).tap();
+    await p.waitForTimeout(400);
+    assert.equal((await types()).length, before.length - 1);
+    await shot('34-handy-geloescht', p);
+    await p.locator('.toast').getByRole('button', { name: 'Zurückholen' }).tap();
+    await p.waitForTimeout(600);
+    assert.deepEqual(await types(), before);
+    await touch.locator('main > [data-block].is-selected').first().waitFor();
+    assert.match(await touch.locator('main > [data-block]').first().getAttribute('class'), /is-selected/, 'Der zurückgeholte Baustein ist ausgewählt');
     // Mit dem Finger am Griff ziehen
     const g = await touch.locator('#cms-ui .grip').first().boundingBox();
     const cdp = await c.newCDPSession(p);

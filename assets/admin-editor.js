@@ -47,12 +47,14 @@ const Editor = (() => {
     typing = where && { where, at: Date.now() };
     future.length = 0;
     now = next;
+    goneToast?.remove();
     showHistory();
   }
 
   function travel(from, to) {
     if (from.length === 0) return;
     const back = E.page?.leave();
+    goneToast?.remove();
     to.push(now);
     now = from.pop();
     typing = null;
@@ -596,10 +598,14 @@ const Editor = (() => {
     list.splice(index, 1);
     E.openId = null;
     reordered();
-    gone(schema[block.type].label);
+    gone(schema[block.type].label, () => { if (E.mode === 'page') { E.openId = id; render(); E.page.focusBlock(id); } else open(id, true); });
   }
 
-  const gone = (what) => Cms.toast(T('%s gelöscht. Oben links bringt „Rückgängig“ es zurück.', what));
+  /** „Zurückholen“ gilt nur bis zur nächsten Änderung, danach nähme es das Falsche zurück. */
+  let goneToast = null;
+  function gone(what, then) {
+    goneToast = Cms.toast(T('%s gelöscht.', what), h('button', { type: 'button', onclick: () => { undo(); then?.(); } }, T('Zurückholen')));
+  }
 
   /** Zahl der Spalten. Bausteine aus wegfallenden Spalten rücken in die letzte. */
   function setColumns(b, count) {
@@ -666,7 +672,8 @@ const Editor = (() => {
         h('div', { class: 'card-head' },
           h('button', { type: 'button', class: 'card-toggle', 'aria-expanded': String(on), onclick: () => { if (on) { E.openId = null; render(); mark(false); } else open(b.id); panel.querySelector(`[data-card="${b.id}"] .card-toggle`).focus(); } }, h('strong', {}, s.label), h('span', {}, summary(b))),
           h('button', { type: 'button', class: 'icon', 'data-move': '-1', disabled: i === 0, 'aria-label': T('%s nach oben', name), onclick: step(-1) }, '↑'),
-          h('button', { type: 'button', class: 'icon', 'data-move': '1', disabled: i === blocks.length - 1, 'aria-label': T('%s nach unten', name), onclick: step(1) }, '↓')),
+          h('button', { type: 'button', class: 'icon', 'data-move': '1', disabled: i === blocks.length - 1, 'aria-label': T('%s nach unten', name), onclick: step(1) }, '↓'),
+          h('button', { type: 'button', class: 'icon', 'aria-label': T('%s löschen', name), title: T('Löschen'), onclick: () => { remove(b.id); panel.querySelectorAll('.card-toggle')[0]?.focus(); } }, '✕')),
         on ? h('div', { class: 'card-body' }, retired(s), fields(s.fields, b), h('div', { class: 'card-foot' },
           h('button', { type: 'button', class: 'quiet', onclick: () => { const c = copy(b); insert(c, { ...where, index: i + 1 }); open(c.id, true); } }, T('Verdoppeln')),
           h('button', { type: 'button', class: 'danger', onclick: () => remove(b.id) }, T('Löschen')))) : null));

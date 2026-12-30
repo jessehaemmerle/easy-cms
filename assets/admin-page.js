@@ -241,7 +241,8 @@ Editor.start((() => {
       at && h('div', { class: 'group' }, grip,
         button(T('%s nach oben', label), '↑', () => step(at.block.id, -1), at.index === 0),
         button(T('%s nach unten', label), '↓', () => step(at.block.id, 1), at.index === at.list.length - 1),
-        at.parent && button(T('Spalten auswählen'), T('Spalten'), () => focusBlock(at.parent.id))),
+        at.parent && button(T('Spalten auswählen'), T('Spalten'), () => focusBlock(at.parent.id)),
+        button(T('%s löschen', label), T('Löschen'), () => { end(); drop(at.block.id); })),
       editing?.rich && h('div', { class: 'group', role: 'group', 'aria-label': T('Formatierung') }, editing.rich.buttons),
     ].filter(Boolean));
     place();
@@ -509,7 +510,7 @@ Editor.start((() => {
   }
 
   return {
-    wire, decorate, place, leave, side, mirror, resume,
+    wire, decorate, place, leave, side, mirror, resume, focusBlock,
     active: () => editing?.el ?? null,
     busy: (el) => !!editing && el.contains(editing.el),
     enter() {

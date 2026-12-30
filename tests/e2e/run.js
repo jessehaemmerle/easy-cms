@@ -786,6 +786,66 @@ function png(w, h2, [r, g, b]) {
     }
   });
 
+  await step('Jeder Baustein von Hand: Leeres ist erreichbar, Geschriebenes sofort zu sehen', async () => {
+    await page.goto(base + '/admin/pages');
+    await page.getByLabel('Titel der neuen Seite').fill('Alle Bausteine von Hand');
+    await page.getByRole('button', { name: 'Seite anlegen' }).click();
+    await ready();
+    const form = await page.locator('.side').isHidden();
+    if (form) { await page.getByRole('button', { name: 'Seite', exact: true }).click(); await ready(); }
+    const frame = page.frameLocator('.stage iframe');
+    const side = page.locator('.side');
+    const back = side.getByRole('button', { name: 'Alle Bausteine' });
+    if (await back.count()) await back.click();
+    const names = (await page.locator('.palette button').evaluateAll((l) => l.map((b) => b.getAttribute('aria-label') || b.querySelector('strong,span')?.textContent || b.textContent)));
+    assert.ok(names.length >= 24, `Nur ${names.length} Bausteine in der Auswahl`);
+    for (const [name, type] of [['Buttons', 'buttons'], ['Titelbereich', 'hero'], ['Aufruf mit Button', 'cta'], ['Karussell', 'carousel'], ['Bild und Text', 'image_text'], ['Karten', 'cards'], ['Preise', 'prices'], ['Vorteile', 'features'], ['Zahlen', 'stats'], ['Kundenstimmen', 'testimonials'],
+      ['Ablauf', 'steps'], ['Team', 'team'], ['Fragen und Antworten', 'faq'], ['Downloads', 'files'], ['Zitat', 'quote'], ['Galerie', 'gallery'], ['Logoleiste', 'logos'], ['Neueste Beiträge', 'news'], ['Kontaktformular', 'contact'], ['Bild', 'image'], ['Video', 'video']]) {
+      if (await back.count()) await back.click();
+      await page.locator('.palette').getByRole('button', { name, exact: true }).click();
+      const block = frame.locator(`[data-type="${type}"]`);
+      await block.waitFor();
+      await settle();
+      // Jedes leere Feld lässt sich anklicken und beschreiben
+      const paths = await block.locator('[data-edit]').evaluateAll((l) => l.filter((x) => x.offsetParent).map((x) => x.dataset.edit));
+      assert.equal(new Set(paths).size, paths.length, `${name}: ein Feld steht doppelt da (${paths})`);
+      for (const path of paths) {
+        const at = block.locator(`[data-edit="${path}"]`);
+        if ((await at.textContent()).trim()) continue;
+        await at.click();
+        await page.keyboard.type('Probe');
+        assert.match(await at.textContent(), /Probe/, `${name}: ${path}`);
+      }
+      const label = side.getByLabel(/^Beschriftung|^Titel des Videos/).first();
+      if (await label.count()) {
+        await label.fill('Von Hand');
+        await settle();
+        await block.getByText('Von Hand', { exact: true }).first().waitFor();
+      }
+      assert.doesNotMatch(await block.innerText(), /noch leer/, name);
+      for (const pick of await block.locator('.ghost-image').all()) await pick.click({ trial: true });
+      await side.getByRole('button', { name: 'Löschen', exact: true }).click();
+      await block.waitFor({ state: 'detached' });
+    }
+    // Der Weg bis zur Website: Beschriftung, Hinweis, Ziel, online
+    if (await back.count()) await back.click();
+    await page.locator('.palette').getByRole('button', { name: 'Buttons', exact: true }).click();
+    const row = frame.locator('.block-buttons');
+    await side.getByLabel('Beschriftung').fill('Jetzt anfragen');
+    await settle();
+    assert.equal(await row.locator('a').getAttribute('data-missing'), 'Ziel fehlt');
+    await shot('39-button-ohne-ziel');
+    await side.getByRole('combobox', { name: 'Ziel', exact: true }).selectOption({ label: 'Andere Adresse, E-Mail oder Telefon' });
+    await side.getByLabel('Ziel: Adresse').fill('info@example.org');
+    await side.getByLabel('Aussehen').focus();
+    await settle();
+    await row.locator('a:not([data-missing])').waitFor();
+    if (form) await page.getByRole('button', { name: 'Formular', exact: true }).click();
+    await publish();
+    await visitor.goto(base + '/alle-bausteine-von-hand');
+    assert.equal(await visitor.getByRole('link', { name: 'Jetzt anfragen', exact: true }).getAttribute('href'), 'mailto:info@example.org');
+  });
+
   await step('Gestalten: Vorlage, Titelbild, Karussell, Symbole, Hintergründe', async () => {
     await page.goto(base + '/admin/pages');
     await page.getByLabel('Titel der neuen Seite').fill('Willkommen');

@@ -90,7 +90,7 @@ final class Renderer
         if ($this->preview && $b['type'] !== 'columns') {
             // Noch einmal mit Marken. Leere Felder zeigt der Editor erst, wenn der Baustein ausgewählt oder ganz leer ist.
             [$this->edit, $this->fields] = [true, $schema['fields']];
-            $inner = $draw() ?: '<p class="empty-hint">' . e($schema['label'] . ': ' . t('noch leer')) . '</p>';
+            $inner = $draw() ?: ($own ? '' : $this->filled($b)) . '<p class="empty-hint">' . e($this->missing($b, $schema['label'])) . '</p>';
             $this->edit = false;
         }
         if ($inner === '') {
@@ -107,6 +107,21 @@ final class Renderer
 
     // ---- Marken für den Editor --------------------------------------------------------------
 
+    /** Was in einem Baustein schon steht, der noch nicht erscheinen kann: Geschriebenes verschwindet nie. */
+    private function filled(array $b): string
+    {
+        return (isset($b['heading']) ? $this->heading($b) : '') . ($b['type'] === 'video' ? ($b['title'] === '' ? '' : '<h3>' . e($b['title']) . '</h3>') . $this->img($b['image'], '(min-width: 72rem) 68rem, 100vw') : '');
+    }
+
+    private function missing(array $b, string $label): string
+    {
+        return match ($b['type']) {
+            'video' => t('Trag bei „Adresse des Videos“ einen Link von YouTube oder Vimeo ein.'),
+            'news' => t('Hier stehen deine Beiträge, sobald einer veröffentlicht ist.'),
+            default => $label . ': ' . t('noch leer'),
+        };
+    }
+
     /** Kennzeichnet ein Element, dessen Text man auf der Seite schreiben kann. */
     private function mark(string $path): string
     {
@@ -122,12 +137,12 @@ final class Renderer
     }
 
     /** Macht ein Bild anklickbar; ohne Bild erscheint ein Platzhalter. */
-    private function pick(string $path, string $img): string
+    private function pick(string $path, string $img, string $kind = 'image'): string
     {
         if (!$this->edit) {
             return $img;
         }
-        return $img === '' ? '<button type="button" class="ghost ghost-image" data-pick="' . e($path) . '">' . e(t('Bild wählen')) . '</button>' : '<img data-pick="' . e($path) . '"' . substr($img, 4);
+        return $img === '' ? '<button type="button" class="ghost ghost-image" data-pick="' . e($path) . '"' . ($kind === 'pdf' ? ' data-kind="pdf"' : '') . '>' . e($kind === 'pdf' ? t('PDF auswählen') : t('Bild wählen')) . '</button>' : '<img data-pick="' . e($path) . '"' . substr($img, 4);
     }
 
     // ---- Eigene Bausteine -------------------------------------------------------------------
@@ -307,10 +322,10 @@ final class Renderer
         $out = '';
         foreach ($b['items'] as $i => $c) {
             $img = $this->img($c['image'], '(min-width: 60rem) 22rem, 100vw');
-            $link = $this->href($c['link']);
+            $link = $this->link($c['link_label'], $c['link'], "items.$i.link_label");
             if ($img . $c['title'] . $c['text'] !== '' || $this->edit) {
                 $out .= '<li>' . $this->pick("items.$i.image", $img) . $this->el('h3', $c['title'], "items.$i.title") . $this->para($c['text'], "items.$i.text")
-                    . ($link !== null && $c['link_label'] !== '' ? '<p><a href="' . e($link) . '"' . $this->mark("items.$i.link_label") . '>' . e($c['link_label']) . '</a></p>' : '') . '</li>';
+                    . ($link === '' ? '' : '<p' . ($c['link_label'] === '' ? ' class="ghost"' : '') . ">$link</p>") . '</li>';
             }
         }
         return $out === '' ? '' : $this->heading($b) . "<ul class=\"cards\">$out</ul>";
@@ -355,10 +370,12 @@ final class Renderer
     private function blockFiles(array $b): string
     {
         $out = '';
-        foreach ($b['items'] as $f) {
+        foreach ($b['items'] as $i => $f) {
             $m = $f['file'] ? $this->load($f['file']) : null;
-            if ($m) {
-                $out .= '<li><a href="' . e($this->file($m['file'])) . '">' . e($f['label'] ?: $m['name']) . '</a> <span>PDF, ' . e(self::size($m['size'])) . '</span></li>';
+            if (!$m && $this->edit) {
+                $out .= '<li>' . $this->el('span', $f['label'], "items.$i.label") . $this->pick("items.$i.file", '', 'pdf') . '</li>';
+            } elseif ($m) {
+                $out .= '<li><a href="' . e($this->file($m['file'])) . '"' . ($f['label'] !== '' ? $this->mark("items.$i.label") : '') . '>' . e($f['label'] ?: $m['name']) . '</a> <span>PDF, ' . e(self::size($m['size'])) . '</span></li>';
             }
         }
         return $out === '' ? '' : $this->heading($b) . "<ul class=\"files\">$out</ul>";
@@ -530,8 +547,7 @@ final class Renderer
 
     private function button(array $b): string
     {
-        $href = $this->href($b['button_link']);
-        return $b['button_label'] === '' || $href === null ? '' : '<p><a class="button" href="' . e($href) . '"' . $this->mark('button_label') . '>' . e($b['button_label']) . '</a></p>';
+        return $this->buttonRow([[$b['button_label'], $b['button_link'], 'button_label', '']]);
     }
 
     /** Verweise auf eigene Seiten (page:12) werden zur aktuellen Adresse, tote Verweise zu Text. */
@@ -579,6 +595,20 @@ final class Renderer
             }
         }
         return $this->targets[$id] = $url;
+    }
+
+    /** Zeigt der Verweis auf eine andere eigene Seite, die noch ein Entwurf ist? Online gäbe es ihn dann nicht. */
+    private function waits(string $link): bool
+    {
+        if (!preg_match('/^page:(\d+)$/', $link, $m) || (int) $m[1] === (int) ($this->extra['entry'] ?? 0)) {
+            return false;
+        }
+        foreach ([$this->lang, $this->app->settings()->defaultLang()] as $l) {
+            if (($this->app->content()->text((int) $m[1], $l)['published'] ?? null) !== null) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private function title(int $id): string

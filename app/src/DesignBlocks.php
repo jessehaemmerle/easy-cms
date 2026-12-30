@@ -19,28 +19,28 @@ trait DesignBlocks
     /** Klassen für Fläche, Abstand und Ausrichtung. */
     private function section(array $b, array $fields, string $tone): string
     {
-        $out = $tone === '' ? '' : " tone tone-$tone";
+        $out = $tone === '' ? '' : " e-tone e-tone-$tone";
         if (empty($fields['space']['section']) || ($b['type'] === 'hero' && in_array($b['layout'], Blocks::FULL_HEROES, true))) {
             return $out;
         }
-        return $out . (($b['space'] ?? 'normal') === 'normal' ? '' : " space-{$b['space']}") . (($b['align'] ?? 'left') === 'center' ? ' align-center' : '');
+        return $out . (($b['space'] ?? 'normal') === 'normal' ? '' : " e-space-{$b['space']}") . (($b['align'] ?? 'left') === 'center' ? ' e-align-center' : '');
     }
 
     /** Bild hinter dem Abschnitt. Es schmückt nur, deshalb ohne Beschreibung. */
     private function backdrop(array $b, bool $first): string
     {
-        $img = $this->img($b['type'] === 'hero' && $b['layout'] === 'full' ? $b['image'] : $b['background_image'], '(max-aspect-ratio: 1/1) 180vw, 100vw', !$first, 'tone-img');
+        $img = $this->img($b['type'] === 'hero' && $b['layout'] === 'full' ? $b['image'] : $b['background_image'], '(max-aspect-ratio: 1/1) 180vw, 100vw', !$first, 'e-tone-img');
         return (string) preg_replace('/ alt="[^"]*"/', ' alt=""', $img);
     }
 
     private function blockHero(array $b, bool $first): string
     {
-        if ($b['heading'] . $b['text'] === '' && !$b['image'] && !$this->edit) {
+        if ($b['heading'] . $b['text'] === '' && !array_filter($b['layout'] === 'collage' ? [$b['image'], $b['image2'], $b['image3']] : [$b['image']]) && !$this->edit) {
             return '';
         }
         $layout = $b['layout'];
         $text = '<div class="hero-text">' . $this->el($first ? 'h1' : 'h2', $b['heading'], 'heading') . $this->para($b['text'], 'text', 'lead')
-            . $this->buttonRow([[$b['button_label'], $b['button_link'], 'button_label', ''], [$b['button2_label'], $b['button2_link'], 'button2_label', 'is-outline']]) . '</div>';
+            . $this->buttonRow([[$b['button_label'], $b['button_link'], 'button_label', ''], [$b['button2_label'], $b['button2_link'], 'button2_label', 'e-outline']]) . '</div>';
         if ($layout === 'full') {
             return '<div class="hero-inner">' . $text . '</div>' . ($b['image'] ? '' : $this->pick('image', ''));
         }
@@ -51,7 +51,7 @@ trait DesignBlocks
                 $imgs[] = $this->pick($k, $this->img($b[$k], '(min-width: 60rem) 30vw, 60vw', !$first));
             }
             $imgs = array_filter($imgs);
-            return '<div class="hero-inner' . ($imgs ? '' : ' no-image') . '">' . $text . ($imgs ? '<div class="collage has-' . count($imgs) . '">' . implode('', $imgs) . '</div>' : '') . '</div>';
+            return '<div class="hero-inner' . ($imgs ? '' : ' no-image') . '">' . $text . ($imgs ? '<div class="e-collage has-' . count($imgs) . '">' . implode('', $imgs) . '</div>' : '') . '</div>';
         }
         $img = $this->img($b['image'], $sizes, !$first);
         return '<div class="hero-inner' . ($img === '' ? ' no-image' : '') . '">' . $text . $this->pick('image', $img) . '</div>';
@@ -64,17 +64,17 @@ trait DesignBlocks
         foreach ($buttons as [$label, $link, $path, $class]) {
             $href = $this->href($link);
             if ($label !== '' && $href !== null) {
-                $out[] = '<a class="' . ($class === 'is-plain' ? 'more' : trim("button $class")) . '" href="' . e($href) . '"' . $this->mark($path) . '>' . e($label) . '</a>';
+                $out[] = '<a class="' . ($class === 'is-plain' ? 'e-more' : trim("button $class")) . '" href="' . e($href) . '"' . $this->mark($path) . '>' . e($label) . '</a>';
             }
         }
-        return $out === [] ? '' : '<p' . (count($out) > 1 ? ' class="buttons"' : '') . '>' . implode(' ', $out) . '</p>';
+        return $out === [] ? '' : '<p' . (count($out) > 1 ? ' class="e-buttons"' : '') . '>' . implode(' ', $out) . '</p>';
     }
 
     private function blockButtons(array $b): string
     {
         $row = [];
         foreach ($b['items'] as $i => $x) {
-            $row[] = [$x['label'], $x['link'], "items.$i.label", ['fill' => '', 'outline' => 'is-outline', 'plain' => 'is-plain'][$x['look']]];
+            $row[] = [$x['label'], $x['link'], "items.$i.label", ['fill' => '', 'outline' => 'e-outline', 'plain' => 'is-plain'][$x['look']]];
         }
         return $this->buttonRow($row);
     }
@@ -95,60 +95,60 @@ trait DesignBlocks
 
     private function intro(array $b): string
     {
-        return $this->heading($b) . (isset($b['text']) ? $this->para($b['text'], 'text', 'intro') : '');
+        return $this->heading($b) . (isset($b['text']) ? $this->para($b['text'], 'text', 'e-intro') : '');
     }
 
     private function blockCarousel(array $b): string
     {
         $stage = $b['view'] === 'stage';
-        $list = $this->listing(['heading' => '', 'items' => $b['items']], 'ul', 'slide-list', fn($x, $i) => '<li class="slide' . ($stage ? ' tone-image' : '') . '">'
-            . $this->pick("items.$i.image", $this->img($x['image'], $stage ? '(min-width: 72rem) 68rem, (max-aspect-ratio: 1/1) 150vw, 100vw' : '(min-width: 60rem) 22rem, 80vw')) . '<div class="slide-text">' . $this->el('h3', $x['title'], "items.$i.title") . $this->para($x['text'], "items.$i.text")
+        $list = $this->listing(['heading' => '', 'items' => $b['items']], 'ul', 'e-slide-list', fn($x, $i) => '<li class="e-slide' . ($stage ? ' e-tone-image' : '') . '">'
+            . $this->pick("items.$i.image", $this->img($x['image'], $stage ? '(min-width: 72rem) 68rem, (max-aspect-ratio: 1/1) 150vw, 100vw' : '(min-width: 60rem) 22rem, 80vw')) . '<div class="e-slide-text">' . $this->el('h3', $x['title'], "items.$i.title") . $this->para($x['text'], "items.$i.text")
             . $this->buttonRow([[$x['button_label'], $x['button_link'], "items.$i.button_label", $stage ? '' : 'is-plain']]) . '</div></li>');
         if ($list === '') {
             return '';
         }
         $s = fn(string $k) => e(I18n::site($this->lang, $k));
         $arrow = static fn(string $d) => '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' . $d . '"/></svg>';
-        return $this->heading($b) . '<div class="carousel"><div class="slides" role="region" tabindex="0" aria-label="' . ($b['heading'] !== '' ? e($b['heading']) : $s('slides')) . '">' . $list . '</div>'
-            . (($n = substr_count($list, '<li class="slide')) > 1 ? '<p class="slide-nav"><span class="slide-at" aria-hidden="true">1 / ' . $n . '</span><button type="button" data-slide="-1" aria-label="' . $s('prev') . '">' . $arrow('m15 5-7 7 7 7') . '</button><button type="button" data-slide="1" aria-label="' . $s('next') . '">' . $arrow('m9 5 7 7-7 7') . '</button></p>' : '') . '</div>';
+        return $this->heading($b) . '<div class="e-carousel"><div class="e-slides" role="region" tabindex="0" aria-label="' . ($b['heading'] !== '' ? e($b['heading']) : $s('slides')) . '">' . $list . '</div>'
+            . (($n = substr_count($list, '<li class="e-slide')) > 1 ? '<p class="e-slide-nav"><span class="e-slide-at" aria-hidden="true">1 / ' . $n . '</span><button type="button" data-slide="-1" aria-label="' . $s('prev') . '">' . $arrow('m15 5-7 7 7 7') . '</button><button type="button" data-slide="1" aria-label="' . $s('next') . '">' . $arrow('m9 5 7 7-7 7') . '</button></p>' : '') . '</div>';
     }
 
     private function blockFeatures(array $b): string
     {
-        return $this->listing($b, 'ul', 'features', fn($x, $i) => '<li>' . Icons::svg($x['icon']) . '<div>' . $this->el('h3', $x['title'], "items.$i.title") . $this->para($x['text'], "items.$i.text") . '</div></li>');
+        return $this->listing($b, 'ul', 'e-features', fn($x, $i) => '<li>' . Icons::svg($x['icon']) . '<div>' . $this->el('h3', $x['title'], "items.$i.title") . $this->para($x['text'], "items.$i.text") . '</div></li>');
     }
 
     private function blockStats(array $b): string
     {
-        return $this->listing($b, 'ul', 'stats', fn($x, $i) => '<li>' . $this->el('strong', $x['value'], "items.$i.value") . $this->el('span', $x['label'], "items.$i.label") . '</li>');
+        return $this->listing($b, 'ul', 'e-stats', fn($x, $i) => '<li>' . $this->el('strong', $x['value'], "items.$i.value") . $this->el('span', $x['label'], "items.$i.label") . '</li>');
     }
 
     private function blockTestimonials(array $b): string
     {
-        return $this->listing($b, 'ul', 'voices', fn($x, $i) => '<li><figure><blockquote>' . $this->para($x['text'], "items.$i.text") . '</blockquote><figcaption>' . $this->img($x['image'], '4rem')
+        return $this->listing($b, 'ul', 'e-voices', fn($x, $i) => '<li><figure><blockquote>' . $this->para($x['text'], "items.$i.text") . '</blockquote><figcaption>' . $this->img($x['image'], '4rem')
             . '<span>' . $this->el('strong', $x['name'], "items.$i.name") . $this->el('span', $x['role'], "items.$i.role") . '</span></figcaption></figure></li>');
     }
 
     private function blockPrices(array $b): string
     {
-        return $this->listing($b, 'ul', 'prices', function ($x, $i) {
+        return $this->listing($b, 'ul', 'e-prices', function ($x, $i) {
             $points = array_filter(array_map('trim', preg_split('/\R/u', $x['features']) ?: []), static fn($l) => $l !== '');
-            return '<li' . ($x['highlight'] ? ' class="tone-accent"' : '') . '>' . $this->el('h3', $x['title'], "items.$i.title")
-                . '<p class="price">' . $this->el('strong', $x['price'], "items.$i.price") . ' ' . $this->el('span', $x['note'], "items.$i.note") . '</p>' . $this->para($x['text'], "items.$i.text")
+            return '<li' . ($x['highlight'] ? ' class="e-tone-accent"' : '') . '>' . $this->el('h3', $x['title'], "items.$i.title")
+                . '<p class="e-price">' . $this->el('strong', $x['price'], "items.$i.price") . ' ' . $this->el('span', $x['note'], "items.$i.note") . '</p>' . $this->para($x['text'], "items.$i.text")
                 . ($points ? '<ul>' . implode('', array_map(static fn($l) => '<li>' . e($l) . '</li>', $points)) . '</ul>' : '')
-                . $this->buttonRow([[$x['button_label'], $x['button_link'], "items.$i.button_label", $x['highlight'] ? '' : 'is-outline']]) . '</li>';
+                . $this->buttonRow([[$x['button_label'], $x['button_link'], "items.$i.button_label", $x['highlight'] ? '' : 'e-outline']]) . '</li>';
         });
     }
 
     private function blockSteps(array $b): string
     {
-        return $this->listing($b, 'ol', 'steps', fn($x, $i) => '<li>' . $this->el('h3', $x['title'], "items.$i.title") . $this->para($x['text'], "items.$i.text") . '</li>');
+        return $this->listing($b, 'ol', 'e-steps', fn($x, $i) => '<li>' . $this->el('h3', $x['title'], "items.$i.title") . $this->para($x['text'], "items.$i.text") . '</li>');
     }
 
     private function blockTeam(array $b): string
     {
-        return $this->listing($b, 'ul', 'team', fn($x, $i) => '<li>' . $this->pick("items.$i.image", $this->img($x['image'], '(min-width: 60rem) 17rem, 50vw')) . $this->el('h3', $x['name'], "items.$i.name")
-            . $this->el('p', $x['role'], "items.$i.role") . $this->para($x['text'], "items.$i.text", 'about') . '</li>');
+        return $this->listing($b, 'ul', 'e-team', fn($x, $i) => '<li>' . $this->pick("items.$i.image", $this->img($x['image'], '(min-width: 60rem) 17rem, 50vw')) . $this->el('h3', $x['name'], "items.$i.name")
+            . $this->el('p', $x['role'], "items.$i.role") . $this->para($x['text'], "items.$i.text", 'e-about') . '</li>');
     }
 
     private function blockLogos(array $b): string
@@ -159,6 +159,6 @@ trait DesignBlocks
             $out .= $img === '' ? '' : '<li>' . $this->pick("images.$i", $img) . '</li>';
         }
         $out .= $this->edit ? '<li class="ghost">' . $this->pick('images.' . count($b['images']), '') . '</li>' : '';
-        return $out === '' ? '' : $this->heading($b) . '<ul class="logos' . ($b['gray'] ? ' is-gray' : '') . "\">$out</ul>";
+        return $out === '' ? '' : $this->heading($b) . '<ul class="e-logos' . ($b['gray'] ? ' is-gray' : '') . "\">$out</ul>";
     }
 }

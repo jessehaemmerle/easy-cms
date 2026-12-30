@@ -790,43 +790,48 @@ function png(w, h2, [r, g, b]) {
     await side.getByRole('combobox', { name: 'Hintergrund', exact: true }).focus(); // beendet das Schreiben auf der Seite
     await side.getByRole('combobox', { name: 'Hintergrund', exact: true }).selectOption({ label: 'Akzentfarbe' });
     await settle();
-    await frame.locator('.block-features.tone-accent').waitFor();
+    await frame.locator('.block-features.e-tone-accent').waitFor();
     await side.locator('.icon-field summary').first().click();
-    const drawn = () => frame.locator('.features li').first().locator('svg').evaluate((x) => x.innerHTML);
+    const drawn = () => frame.locator('.e-features li').first().locator('svg').evaluate((x) => x.innerHTML);
     const icon = await drawn();
     await shot('41-symbole');
     await side.locator('.icon-field').first().locator('[data-icon=leaf]').click();
     await settle();
     assert.notEqual(await drawn(), icon);
-    // Karussell mit zwei Bildern
+    // Karussell mit drei Bildern
     await kind('Karussell');
-    for (const [i, c] of [[0, [180, 90, 60]], [1, [60, 90, 180]]]) {
+    for (const [i, c] of [[0, [180, 90, 60]], [1, [60, 90, 180]], [2, [90, 150, 90]]]) {
       const item = side.getByRole('group', { name: `Bild ${i + 1}`, exact: true });
       if (!await item.count()) await side.getByRole('button', { name: 'Bild hinzufügen' }).click();
       await item.getByLabel('Titel').fill(`Ansicht ${i + 1}`);
       await upload(item.getByRole('button', { name: 'Bild auswählen' }), `ansicht${i}.png`, c);
     }
-    await frame.locator('.slide').nth(1).waitFor();
+    await frame.locator('.e-slide').nth(1).waitFor();
     // Auf der Seite schreiben, auch im zweiten Bild: Es bleibt dabei stehen
     await frame.locator('[data-slide="1"]').click();
-    await frame.locator('.slide-at', { hasText: '2 / 2' }).waitFor();
-    await frame.locator('.slide').nth(1).locator('h3').click();
+    await frame.locator('.e-slide-at', { hasText: '2 / 3' }).waitFor();
+    await frame.locator('.e-slide').nth(1).locator('h3').click();
     await page.keyboard.press('End');
     await page.keyboard.type(' vom See');
     await settle();
-    assert.match(await frame.locator('.slide').nth(1).innerText(), /Ansicht 2 vom See/);
-    assert.match(await frame.locator('.slide-at').innerText(), /2 \/ 2/);
+    assert.match(await frame.locator('.e-slide').nth(1).innerText(), /Ansicht 2 vom See/);
+    assert.match(await frame.locator('.e-slide-at').innerText(), /2 \/ 3/);
     await shot('42-karussell');
     assert.ok((await order()).includes('carousel'));
     if (form) await page.getByRole('button', { name: 'Formular', exact: true }).click();
     await publish();
     await visitor.goto(base + '/willkommen');
-    const box = visitor.locator('.carousel');
+    const box = visitor.locator('.e-carousel');
     await box.getByRole('button', { name: 'Nächstes Bild' }).click();
-    await visitor.locator('.slide-at', { hasText: '2 / 2' }).waitFor();
-    await box.locator('.slides').focus();
+    await visitor.locator('.e-slide-at', { hasText: '2 / 3' }).waitFor();
+    await box.locator('.e-slides').focus();
     await visitor.keyboard.press('ArrowLeft');
-    await visitor.locator('.slide-at', { hasText: '1 / 2' }).waitFor();
+    await visitor.locator('.e-slide-at', { hasText: '1 / 3' }).waitFor();
+    // Schnell hintereinander: Jeder Druck zählt
+    await visitor.waitForTimeout(800);
+    await visitor.keyboard.press('ArrowRight');
+    await visitor.keyboard.press('ArrowRight');
+    await visitor.locator('.e-slide-at', { hasText: '3 / 3' }).waitFor();
     await shot('43-willkommen', visitor, true);
     // Neuer Stil bringt passende Farbe und Schrift mit, der Seitenkopf liegt über dem Bild
     await page.goto(base + '/admin/design');

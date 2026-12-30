@@ -41,7 +41,7 @@ return [
         $cta('A project in mind?'),
     ]],
     'event' => ['blocks' => [
-        ['type' => 'hero', 'layout' => 'full', 'heading' => 'Name of the event', 'text' => "Weekday, date, time\nPlace", 'button_label' => 'Sign up', 'button_link' => '{contact}'],
+        ['type' => 'hero', 'layout' => 'full', 'heading' => 'Name of the event', 'text' => "Weekday, date, time\nPlace", 'button_label' => 'Sign up', 'button_link' => '#contact'],
         ['type' => 'text', 'text' => '<h2>What it is about</h2><p>What can guests expect? What should they bring?</p>'],
         ['type' => 'steps', 'background' => 'soft', 'heading' => 'Programme', 'items' => [['title' => '2 pm Doors open', 'text' => 'Arrive and have a drink'], ['title' => '3 pm Start', 'text' => 'What happens first?'], ['title' => '6 pm Close', 'text' => 'How does the day end?']]],
         ['type' => 'contact', 'heading' => 'Sign up', 'text' => 'Tell us how many of you are coming.'],

@@ -211,18 +211,18 @@ const Editor = (() => {
       have.delete(keyOf(n));
       let use = o;
       const [was, now] = [o, n].map((x) => (x ? colsOf(x) : []));
-      if (o?.dataset.type === 'columns' && was.length === now.length && o.querySelector(':scope > .tone-img')?.src === n.querySelector(':scope > .tone-img')?.src) {
+      if (o?.dataset.type === 'columns' && was.length === now.length && o.querySelector(':scope > .e-tone-img')?.src === n.querySelector(':scope > .e-tone-img')?.src) {
         ['is-selected', 'is-moving'].forEach((c) => o.classList.contains(c) && n.classList.add(c));
         o.className = n.className;
         now.forEach((c, i) => sync(was[i], c));
       } else if (!o || (source.get(o) !== n.outerHTML && !E.page?.busy(o))) {
         use = n;
-        const slid = o?.querySelector('.slides')?.scrollLeft;
+        const slid = o?.querySelector('.e-slides')?.scrollLeft;
         if (o === at && o) at = o.nextElementSibling;
         o?.remove();
         old.insertBefore(use, at);
         adopt(use);
-        if (slid) use.querySelector('.slides')?.scrollTo({ left: slid, behavior: 'instant' }); // beim selben Bild bleiben
+        if (slid) use.querySelector('.e-slides')?.scrollTo({ left: slid, behavior: 'instant' }); // beim selben Bild bleiben
         continue;
       }
       if (use === at) at = at.nextElementSibling; else old.insertBefore(use, at);
@@ -290,7 +290,7 @@ const Editor = (() => {
       if (/^[^\s@/:]+@[^\s@/]+\.[a-z]{2,}$/i.test(v)) v = `mailto:${v}`;
       else if (/^\+?[\d\s/()-]{6,}$/.test(v)) v = `tel:${v.replace(/[^\d+]/g, '')}`;
       else if (/^(www\.|[\w-]+(\.[\w-]+)*\.[a-z]{2,}([/?#]|$))/i.test(v)) v = `https://${v}`;
-      if (v !== '' && !/^(https?:\/\/[^\s/]+\.?[^\s]*|mailto:\S+|tel:\S+|\/\S*)$/i.test(v)) {
+      if (v !== '' && !/^(https?:\/\/[^\s/]+\.?[^\s]*|mailto:\S+|tel:\S+|\/\S*|#\S+)$/i.test(v)) {
         free.setCustomValidity(T('Das ist keine gültige Adresse. Beispiel: https://beispiel.de'));
         free.reportValidity();
         return;

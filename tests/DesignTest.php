@@ -57,7 +57,7 @@ final class DesignTest extends CmsTestCase
     public function testBackgroundSpaceAndAlignment(): void
     {
         $html = $this->show(['type' => 'text', 'text' => '<p>A</p>', 'background' => 'dark', 'space' => 'airy', 'align' => 'center'], ['type' => 'text', 'text' => '<p>B</p>']);
-        self::assertStringContainsString('<section class="block block-text tone tone-dark space-airy align-center">', $html);
+        self::assertStringContainsString('<section class="block block-text e-tone e-tone-dark e-space-airy e-align-center">', $html);
         self::assertStringContainsString('<section class="block block-text">', $html, 'Ohne Angaben bleibt alles wie vor 1.2');
         self::assertStringContainsString('--dark-bg:#', $this->req('GET', '/')->body);
     }
@@ -66,8 +66,8 @@ final class DesignTest extends CmsTestCase
     {
         $id = $this->image();
         $html = $this->show(['type' => 'quote', 'text' => 'Ja', 'background' => 'image', 'background_image' => $id]);
-        self::assertMatchesRegularExpression('~tone tone-image"><img class="tone-img"[^>]* alt=""~', $html);
-        self::assertStringContainsString('tone-dark', $this->show(['type' => 'quote', 'text' => 'Ja', 'background' => 'image']), 'Ohne Bild wird die Fläche dunkel');
+        self::assertMatchesRegularExpression('~e-tone e-tone-image"><img class="e-tone-img"[^>]* alt=""~', $html);
+        self::assertStringContainsString('e-tone-dark', $this->show(['type' => 'quote', 'text' => 'Ja', 'background' => 'image']), 'Ohne Bild wird die Fläche dunkel');
         self::assertContains($id, Blocks::mediaIds(Blocks::normalize([['type' => 'quote', 'background_image' => $id]])));
     }
 
@@ -90,12 +90,12 @@ final class DesignTest extends CmsTestCase
     {
         [$a, $b, $c] = [$this->image('a'), $this->image('b'), $this->image('c')];
         $hero = fn(string $layout, array $more = []) => $this->show(['type' => 'hero', 'layout' => $layout, 'heading' => 'Hallo', 'image' => $a, 'button_label' => 'Eins', 'button_link' => '/a', 'button2_label' => 'Zwei', 'button2_link' => '/b'] + $more);
-        self::assertMatchesRegularExpression('~is-full tone tone-image"><img class="tone-img"~', $hero('full'));
-        self::assertStringContainsString('is-panel tone tone-accent', $hero('panel'));
+        self::assertMatchesRegularExpression('~is-full e-tone e-tone-image"><img class="e-tone-img"~', $hero('full'));
+        self::assertStringContainsString('is-panel e-tone e-tone-accent', $hero('panel'));
         self::assertStringContainsString('is-center', $hero('center'));
         self::assertSame(3, substr_count($hero('collage', ['image2' => $b, 'image3' => $c]), '<img'));
-        self::assertStringContainsString('<p class="buttons"><a class="button" href="/a">Eins</a> <a class="button is-outline" href="/b">Zwei</a></p>', $hero('split'));
-        self::assertStringContainsString('tone-dark', $this->show(['type' => 'hero', 'layout' => 'full', 'heading' => 'Ohne Bild']));
+        self::assertStringContainsString('<p class="e-buttons"><a class="button" href="/a">Eins</a> <a class="button e-outline" href="/b">Zwei</a></p>', $hero('split'));
+        self::assertStringContainsString('e-tone-dark', $this->show(['type' => 'hero', 'layout' => 'full', 'heading' => 'Ohne Bild']));
     }
 
     public function testNewBlocks(): void
@@ -103,7 +103,7 @@ final class DesignTest extends CmsTestCase
         $id = $this->image();
         $cases = [
             [['type' => 'carousel', 'items' => [['image' => $id, 'title' => 'Eins'], ['title' => 'Zwei', 'button_label' => 'Los', 'button_link' => '/x']]], ['data-slide="1"', '<h3>Zwei</h3>', 'href="/x"', 'aria-label="Nächstes Bild"']],
-            [['type' => 'buttons', 'items' => [['label' => 'Buchen', 'link' => '/b'], ['label' => 'Mehr', 'link' => '/m', 'look' => 'outline']]], ['class="button" href="/b"', 'class="button is-outline" href="/m"']],
+            [['type' => 'buttons', 'items' => [['label' => 'Buchen', 'link' => '/b'], ['label' => 'Mehr', 'link' => '/m', 'look' => 'outline']]], ['class="button" href="/b"', 'class="button e-outline" href="/m"']],
             [['type' => 'features', 'items' => [['icon' => 'leaf', 'title' => 'Bio', 'text' => 'Echt']]], ['<svg', '<h3>Bio</h3>', 'aria-hidden="true"']],
             [['type' => 'stats', 'items' => [['value' => '25', 'label' => 'Jahre']]], ['25', 'Jahre']],
             [['type' => 'testimonials', 'items' => [['text' => 'Super', 'name' => 'Ida', 'role' => 'Kundin']]], ['<blockquote>', 'Ida', 'Kundin']],
@@ -150,10 +150,10 @@ final class DesignTest extends CmsTestCase
         $make = fn(string $name, string $field) => $tools->call('save_block_type', ['name' => $name, 'fields' => [['name' => $field, 'label' => 'Feld', 'type' => 'text']], 'html' => "<p>{{{$field}}}</p>"])['type'];
         $free = $make('Frei', 'titel');
         $taken = $make('Belegt', 'background');
-        self::assertStringContainsString('tone tone-soft', $this->show(['type' => $free, 'titel' => 'Hallo', 'background' => 'soft']));
+        self::assertStringContainsString('e-tone e-tone-soft', $this->show(['type' => $free, 'titel' => 'Hallo', 'background' => 'soft']));
         $html = $this->show(['type' => $taken, 'background' => 'Wort']);
         self::assertStringContainsString('<p>Wort</p>', $html);
-        self::assertStringNotContainsString('tone', $html);
+        self::assertStringNotContainsString('e-tone', $html);
         self::assertSame(['titel'], array_column($tools->call('get_block_type', ['type' => $free])['fields'], 'name'), 'Die gemeinsamen Felder gehören nicht zur Art');
     }
 
@@ -205,5 +205,31 @@ final class DesignTest extends CmsTestCase
         self::assertArrayHasKey('background', $o['fields_of_every_block']);
         self::assertArrayNotHasKey('background', $o['block_types']['text']['fields']);
         self::assertStringContainsString('leaf', $o['block_types']['features']['fields']['items'][0]['icon']);
+    }
+
+    /** Eigene Bausteine liegen auf denselben Seiten. Neue Klassen im Stylesheet dürfen ihr HTML nicht zufällig treffen. */
+    public function testNewClassesCannotHitOwnBlocks(): void
+    {
+        $known = explode(' ', 'block brand button cards col cta-inner error files gallery hero-inner hero-text hp js langs lead menu menu-button no-image notice own-frame page-head pager post-head posts prose site-foot site-head skip small vh video video-ask');
+        $css = preg_replace('~/\*.*?\*/|url\([^)]*\)|\d*\.\d+~s', '', file_get_contents(dirname(__DIR__) . '/assets/site.css'));
+        preg_match_all('/\.(-?[a-zA-Z_][\w-]*)/', $css, $m);
+        $new = array_filter(array_unique($m[1]), static fn($c) => !in_array($c, $known, true) && !preg_match('/^(e|is|has|view|head|style|font|block|cols|image|ghost)-/', $c));
+        self::assertSame([], array_values($new), 'Neue Klassen beginnen mit e-');
+    }
+
+    public function testCollageShowsWithoutTextOrFirstImage(): void
+    {
+        self::assertStringContainsString('e-collage has-2', $this->show(['type' => 'hero', 'layout' => 'collage', 'image2' => $this->image('a'), 'image3' => $this->image('b')]));
+        self::assertStringNotContainsString('block-hero', $this->show(['type' => 'hero', 'layout' => 'split', 'image2' => $this->image('a')]));
+    }
+
+    public function testEventTemplateLeadsToItsOwnForm(): void
+    {
+        foreach (['de', 'en'] as $lang) {
+            $blocks = (require dirname(__DIR__) . "/app/lang/templates.$lang.php")['event']['blocks'];
+            $html = $this->show(...$blocks);
+            self::assertStringContainsString('href="#contact"', $html);
+            self::assertStringContainsString('id="contact"', $html);
+        }
     }
 }

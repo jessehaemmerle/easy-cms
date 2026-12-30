@@ -41,7 +41,7 @@ return [
         $cta('Ein Projekt im Kopf?'),
     ]],
     'event' => ['blocks' => [
-        ['type' => 'hero', 'layout' => 'full', 'heading' => 'Name der Veranstaltung', 'text' => "Wochentag, Datum, Uhrzeit\nOrt", 'button_label' => 'Anmelden', 'button_link' => '{contact}'],
+        ['type' => 'hero', 'layout' => 'full', 'heading' => 'Name der Veranstaltung', 'text' => "Wochentag, Datum, Uhrzeit\nOrt", 'button_label' => 'Anmelden', 'button_link' => '#contact'],
         ['type' => 'text', 'text' => '<h2>Worum es geht</h2><p>Was erwartet die Gäste? Was sollen sie mitbringen?</p>'],
         ['type' => 'steps', 'background' => 'soft', 'heading' => 'Programm', 'items' => [['title' => '14:00 Einlass', 'text' => 'Ankommen und Getränke'], ['title' => '15:00 Beginn', 'text' => 'Was passiert zuerst?'], ['title' => '18:00 Ausklang', 'text' => 'Wie endet der Tag?']]],
         ['type' => 'contact', 'heading' => 'Anmelden', 'text' => 'Schreib uns, mit wie vielen Personen du kommst.'],

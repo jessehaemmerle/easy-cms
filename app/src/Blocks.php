@@ -15,7 +15,10 @@ final class Blocks
     public const TOP_ONLY = ['hero', 'columns'];
     /** Felder, die man im Seiteneditor direkt auf der Seite schreibt. Renderer kennzeichnet sie. */
     private const INLINE = ['hero' => ['heading', 'text'], 'text' => ['text'], 'image' => ['caption'], 'image_text' => ['heading', 'text'], 'gallery' => ['heading'], 'cards' => ['heading'], 'quote' => ['text', 'author'],
-        'faq' => ['heading'], 'cta' => ['heading', 'text'], 'files' => ['heading'], 'contact' => ['heading', 'text'], 'news' => ['heading']];
+        'faq' => ['heading'], 'cta' => ['heading', 'text'], 'files' => ['heading'], 'contact' => ['heading', 'text'], 'news' => ['heading'],
+        'carousel' => ['heading'], 'features' => ['heading', 'text'], 'stats' => ['heading'], 'testimonials' => ['heading'], 'prices' => ['heading', 'text'], 'steps' => ['heading', 'text'], 'team' => ['heading', 'text'], 'logos' => ['heading']];
+    /** Titelbereiche, die ihre Fläche selbst mitbringen. Hintergrund, Abstand und Ausrichtung gelten dort nicht. */
+    public const FULL_HEROES = ['cover', 'full', 'panel'];
 
     /** @var null|\Closure():array Eigene Baustein-Arten der Website */
     private static ?\Closure $custom = null;
@@ -37,7 +40,27 @@ final class Blocks
                 $all[$type]['fields'][$n]['inline'] = true;
             }
         }
-        return $all + (self::$custom ? (self::$custom)() : []);
+        $all += self::$custom ? (self::$custom)() : [];
+        $section = self::section();
+        foreach ($all as $type => $s) {
+            // Eigene Bausteine, die einen dieser Namen selbst benutzen, behalten ihr Feld.
+            if ($type !== 'divider' && !array_intersect_key($s['fields'], $section)) {
+                $all[$type]['fields'] += $type === 'hero' ? array_map(static fn($f) => ['when' => ['layout' => ['split', 'center', 'collage']] + ($f['when'] ?? [])] + $f, $section) : $section;
+            }
+        }
+        return $all;
+    }
+
+    /** Felder, die jeder Baustein hat: Fläche, Abstand und Ausrichtung des Abschnitts. @return array<string,array<string,mixed>> */
+    private static function section(): array
+    {
+        $select = static fn(string $label, array $options) => ['type' => 'select', 'label' => $label, 'options' => $options, 'default' => array_key_first($options), 'help' => '', 'section' => true];
+        return [
+            'background' => $select(t('Hintergrund'), ['none' => t('Ohne'), 'soft' => t('Sanft'), 'accent' => t('Akzentfarbe'), 'dark' => t('Dunkel'), 'image' => t('Bild')]),
+            'background_image' => ['type' => 'image', 'label' => t('Hintergrundbild'), 'help' => '', 'section' => true, 'when' => ['background' => ['image']]],
+            'space' => $select(t('Abstand oben und unten'), ['normal' => t('Normal'), 'tight' => t('Eng'), 'airy' => t('Luftig')]),
+            'align' => $select(t('Ausrichtung'), ['left' => t('Links'), 'center' => t('Mitte')]),
+        ];
     }
 
     /** @return array<string,array{label:string,help:string,fields:array<string,array<string,mixed>>}> */
@@ -52,14 +75,43 @@ final class Blocks
         $bool = static fn(string $label, bool $default = false) => ['type' => 'bool', 'label' => $label, 'default' => $default, 'help' => ''];
         $items = static fn(string $label, string $one, array $fields) => ['type' => 'items', 'label' => $label, 'item_label' => $one, 'fields' => $fields, 'help' => ''];
 
-        return [
+        $icon = static fn(string $label) => ['type' => 'icon', 'label' => $label, 'options' => Icons::names(), 'default' => '', 'help' => ''];
+        $when = static fn(array $def, string $field, string ...$is) => $def + ['when' => [$field => $is]];
+
+        $groups = [
+            t('Einstieg') => ['hero', 'carousel', 'cta', 'buttons'], t('Text und Aufbau') => ['text', 'columns', 'quote', 'faq', 'steps', 'divider'], t('Bilder und Medien') => ['image', 'image_text', 'gallery', 'video', 'logos', 'files'],
+            t('Angebot und Vertrauen') => ['cards', 'features', 'prices', 'testimonials', 'stats', 'team'], t('Kontakt und Aktuelles') => ['contact', 'news'],
+        ];
+        $all = [
             'hero' => ['label' => t('Titelbereich'), 'help' => t('Große Überschrift mit Bild und Button, meist ganz oben'), 'fields' => [
                 'heading' => $text(t('Überschrift')),
                 'text' => $area(t('Text darunter'), 600),
                 'image' => $image(t('Bild')),
-                'layout' => $select(t('Anordnung'), ['split' => t('Bild neben dem Text'), 'cover' => t('Text auf dem Bild')]),
+                'layout' => $select(t('Anordnung'), ['split' => t('Bild neben dem Text'), 'cover' => t('Text im Kasten auf dem Bild'), 'full' => t('Großes Bild mit Text darauf'), 'center' => t('Text in der Mitte'), 'panel' => t('Farbfläche mit Bild'), 'collage' => t('Drei Bilder als Collage')]),
+                'image2' => $when($image(t('Zweites Bild')), 'layout', 'collage'),
+                'image3' => $when($image(t('Drittes Bild')), 'layout', 'collage'),
                 'button_label' => $text(t('Beschriftung des Buttons'), 60),
                 'button_link' => $link(t('Ziel des Buttons')),
+                'button2_label' => $text(t('Beschriftung des zweiten Buttons'), 60),
+                'button2_link' => $link(t('Ziel des zweiten Buttons')),
+            ]],
+            'carousel' => ['label' => t('Karussell'), 'help' => t('Bilder mit Text zum Durchblättern'), 'fields' => [
+                'heading' => $text(t('Überschrift')),
+                'view' => $select(t('Darstellung'), ['stage' => t('Ein großes Bild'), 'row' => t('Mehrere nebeneinander')]),
+                'items' => $items(t('Bilder'), t('Bild'), [
+                    'image' => $image(t('Bild')),
+                    'title' => $text(t('Titel')),
+                    'text' => $area(t('Text'), 600),
+                    'button_label' => $text(t('Beschriftung des Buttons'), 60),
+                    'button_link' => $link(t('Ziel des Buttons')),
+                ]),
+            ]],
+            'buttons' => ['label' => t('Buttons'), 'help' => t('Ein oder mehrere Buttons nebeneinander'), 'fields' => [
+                'items' => $items(t('Buttons'), t('Button'), [
+                    'label' => $text(t('Beschriftung'), 60),
+                    'link' => $link(t('Ziel')),
+                    'look' => $select(t('Aussehen'), ['fill' => t('Gefüllt'), 'outline' => t('Umrandet'), 'plain' => t('Nur Text')]),
+                ]),
             ]],
             'text' => ['label' => t('Text'), 'help' => t('Absätze, Überschriften, Listen, Tabellen'), 'fields' => [
                 'text' => $rich(t('Text')),
@@ -79,10 +131,17 @@ final class Blocks
             ]],
             'gallery' => ['label' => t('Galerie'), 'help' => t('Mehrere Bilder im Raster'), 'fields' => [
                 'heading' => $text(t('Überschrift')),
+                'view' => $select(t('Darstellung'), ['grid' => t('Gleichmäßiges Raster'), 'mosaic' => t('Mosaik mit großen und kleinen Bildern')]),
                 'images' => ['type' => 'images', 'label' => t('Bilder'), 'help' => ''],
+            ]],
+            'logos' => ['label' => t('Logoleiste'), 'help' => t('Logos von Partnern, Kunden oder Marken'), 'fields' => [
+                'heading' => $text(t('Überschrift')),
+                'images' => ['type' => 'images', 'label' => t('Logos'), 'help' => ''],
+                'gray' => $bool(t('In Grau zeigen'), true),
             ]],
             'cards' => ['label' => t('Karten'), 'help' => t('Leistungen, Team oder Produkte nebeneinander'), 'fields' => [
                 'heading' => $text(t('Überschrift')),
+                'view' => $select(t('Darstellung'), ['plain' => t('Schlicht'), 'boxes' => t('Kästen'), 'tiles' => t('Text auf dem Bild')]),
                 'items' => $items(t('Karten'), t('Karte'), [
                     'image' => $image(t('Bild')),
                     'title' => $text(t('Titel')),
@@ -94,6 +153,64 @@ final class Blocks
             'quote' => ['label' => t('Zitat'), 'help' => t('Kundenstimme oder Leitsatz'), 'fields' => [
                 'text' => $area(t('Zitat')),
                 'author' => $text(t('Von wem')),
+            ]],
+            'features' => ['label' => t('Vorteile'), 'help' => t('Kurze Punkte mit Symbolen'), 'fields' => [
+                'heading' => $text(t('Überschrift')),
+                'text' => $area(t('Text darunter'), 600),
+                'view' => $select(t('Darstellung'), ['top' => t('Symbol über dem Text'), 'side' => t('Symbol neben dem Text')]),
+                'items' => $items(t('Punkte'), t('Punkt'), [
+                    'icon' => $icon(t('Symbol')),
+                    'title' => $text(t('Titel')),
+                    'text' => $area(t('Text'), 600),
+                ]),
+            ]],
+            'stats' => ['label' => t('Zahlen'), 'help' => t('Große Zahlen, die für sich sprechen'), 'fields' => [
+                'heading' => $text(t('Überschrift')),
+                'items' => $items(t('Zahlen'), t('Zahl'), [
+                    'value' => $text(t('Zahl'), 20),
+                    'label' => $text(t('Wofür sie steht'), 120),
+                ]),
+            ]],
+            'testimonials' => ['label' => t('Kundenstimmen'), 'help' => t('Mehrere Zitate nebeneinander, mit Foto'), 'fields' => [
+                'heading' => $text(t('Überschrift')),
+                'items' => $items(t('Stimmen'), t('Stimme'), [
+                    'text' => $area(t('Zitat')),
+                    'name' => $text(t('Name')),
+                    'role' => $text(t('Wer das ist')),
+                    'image' => $image(t('Foto')),
+                ]),
+            ]],
+            'prices' => ['label' => t('Preise'), 'help' => t('Pakete oder Tarife zum Vergleichen'), 'fields' => [
+                'heading' => $text(t('Überschrift')),
+                'text' => $area(t('Text darunter'), 600),
+                'items' => $items(t('Pakete'), t('Paket'), [
+                    'title' => $text(t('Name'), 80),
+                    'price' => $text(t('Preis'), 40),
+                    'note' => $text(t('Zusatz zum Preis'), 80, t('Zum Beispiel „im Monat“ oder „pro Stunde“')),
+                    'text' => $area(t('Text'), 400),
+                    'features' => ['help' => t('Eine Zeile je Punkt')] + $area(t('Was dabei ist'), 1500),
+                    'button_label' => $text(t('Beschriftung des Buttons'), 60),
+                    'button_link' => $link(t('Ziel des Buttons')),
+                    'highlight' => $bool(t('Hervorheben')),
+                ]),
+            ]],
+            'steps' => ['label' => t('Ablauf'), 'help' => t('Schritte mit Nummern der Reihe nach'), 'fields' => [
+                'heading' => $text(t('Überschrift')),
+                'text' => $area(t('Text darunter'), 600),
+                'items' => $items(t('Schritte'), t('Schritt'), [
+                    'title' => $text(t('Titel')),
+                    'text' => $area(t('Text'), 600),
+                ]),
+            ]],
+            'team' => ['label' => t('Team'), 'help' => t('Menschen mit Foto, Name und Aufgabe'), 'fields' => [
+                'heading' => $text(t('Überschrift')),
+                'text' => $area(t('Text darunter'), 600),
+                'items' => $items(t('Personen'), t('Person'), [
+                    'image' => $image(t('Foto')),
+                    'name' => $text(t('Name')),
+                    'role' => $text(t('Aufgabe')),
+                    'text' => $area(t('Text'), 400),
+                ]),
             ]],
             'faq' => ['label' => t('Fragen und Antworten'), 'help' => t('Fragen, die sich zum Lesen aufklappen lassen'), 'fields' => [
                 'heading' => $text(t('Überschrift')),
@@ -135,6 +252,13 @@ final class Blocks
                 'columns' => ['type' => 'columns', 'label' => t('Spalten'), 'help' => ''],
             ]],
         ];
+        $out = [];
+        foreach ($groups as $group => $types) {
+            foreach ($types as $type) {
+                $out[$type] = $all[$type] + ['group' => $group];
+            }
+        }
+        return $out;
     }
 
     /**
@@ -193,23 +317,39 @@ final class Blocks
     }
 
     /**
-     * Bringt gespeicherte Bausteine eigener Arten auf deren heutigen Stand: Passendes bleibt, Neues bekommt
-     * seinen Vorgabewert, und jeder Wert wird nach seiner heutigen Feldart geprüft.
+     * Bringt gespeicherte Bausteine auf den heutigen Stand: Passendes bleibt, neue Felder bekommen ihren
+     * Vorgabewert. Bei eigenen Arten wird auch jeder Wert nach seiner heutigen Feldart geprüft.
      */
     public static function adapt(array $blocks): array
     {
-        $own = self::$custom ? (self::$custom)() : [];
-        if ($own === []) {
-            return $blocks;
-        }
+        return self::adaptAll($blocks, self::schema());
+    }
+
+    private static function adaptAll(array $blocks, array $schema): array
+    {
         foreach ($blocks as &$b) {
+            $s = $schema[$b['type']] ?? null;
             if ($b['type'] === 'columns') {
-                $b['columns'] = array_map(self::adapt(...), $b['columns']);
-            } elseif (isset($own[$b['type']])) {
-                $b = ['id' => $b['id'], 'type' => $b['type']] + self::adaptFields($own[$b['type']]['fields'], $b);
+                $b['columns'] = array_map(static fn($c) => self::adaptAll($c, $schema), $b['columns']);
+            }
+            if ($s) {
+                $b = ['id' => $b['id'], 'type' => $b['type']] + (empty($s['own']) ? self::fill($s['fields'], $b) : self::adaptFields($s['fields'], $b));
             }
         }
         return $blocks;
+    }
+
+    /** Ergänzt Felder, die es beim Speichern noch nicht gab. */
+    private static function fill(array $defs, array $data): array
+    {
+        $out = [];
+        foreach ($defs as $name => $def) {
+            $out[$name] = array_key_exists($name, $data) ? $data[$name] : self::field($def, null, '');
+            if ($def['type'] === 'items') {
+                $out[$name] = array_map(static fn($x) => self::fill($def['fields'], $x), $out[$name]);
+            }
+        }
+        return $out;
     }
 
     private static function adaptFields(array $defs, array $data): array
@@ -312,9 +452,9 @@ final class Blocks
         if (!mb_check_encoding($s, 'UTF-8')) {
             throw new InvalidInput("$where: " . t('enthält ungültige Zeichen.'));
         }
-        if ($def['type'] === 'select') {
+        if (in_array($def['type'], ['select', 'icon'], true)) {
             $s = $s === '' ? (string) $def['default'] : $s;
-            if (!isset($def['options'][$s])) {
+            if (!isset($def['options'][$s]) && !($def['type'] === 'icon' && $s === '')) {
                 throw new InvalidInput("$where: " . t('Möglich sind: %s', implode(', ', array_keys($def['options']))));
             }
             return $s;
@@ -383,13 +523,17 @@ final class Blocks
         return array_values(array_unique($ids));
     }
 
-    /** Kurze Referenz für Claude. @return array<string,mixed> */
+    /** Kurze Referenz für Claude: die gemeinsamen Felder einmal, danach jede Art. @return array{0:array<string,mixed>,1:array<string,mixed>} */
     public static function reference(): array
     {
         $describe = static function (array $defs) use (&$describe): array {
             $out = [];
             foreach ($defs as $name => $d) {
+                if (!empty($d['section'])) {
+                    continue;
+                }
                 $out[$name] = match ($d['type']) {
+                    'icon' => 'icon or empty, one of: ' . implode(', ', array_keys($d['options'])),
                     'text', 'textarea' => "plain text, max {$d['max']} characters",
                     'richtext' => 'HTML limited to p, h2, h3, h4, strong, em, u, s, a, ul, ol, li, blockquote, table, br. Everything else is removed.',
                     'image', 'file' => $d['type'] === 'file' ? 'media id of a PDF or null' : 'media id of an image or null',
@@ -404,6 +548,7 @@ final class Blocks
             }
             return $out;
         };
-        return array_map(static fn($b) => ['use' => $b['label'] . ': ' . $b['help'], 'fields' => $describe($b['fields'])] + (empty($b['own']) ? [] : ['own' => true]), array_filter(self::schema(), static fn($b) => empty($b['deleted'])));
+        $common = $describe(array_map(static fn($d) => ['section' => false] + $d, self::section()));
+        return [$common, array_map(static fn($b) => ['use' => $b['label'] . ': ' . $b['help'], 'fields' => $describe($b['fields'])] + (empty($b['own']) ? [] : ['own' => true]), array_filter(self::schema(), static fn($b) => empty($b['deleted'])))];
     }
 }

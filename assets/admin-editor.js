@@ -200,6 +200,9 @@ const Editor = (() => {
     [el, ...el.querySelectorAll('[data-block]')].forEach((x) => source.set(x, x.outerHTML));
     E.page?.decorate(el);
   }
+  /** Die Spalten eines Bausteins, ohne ein Hintergrundbild. */
+  const colsOf = (el) => [...el.children].filter((c) => c.classList.contains('col'));
+
   function sync(old, fresh) {
     const have = new Map([...old.children].map((c) => [keyOf(c), c]));
     let at = old.firstElementChild;
@@ -207,15 +210,19 @@ const Editor = (() => {
       const o = have.get(keyOf(n));
       have.delete(keyOf(n));
       let use = o;
-      if (o?.dataset.type === 'columns' && o.children.length === n.children.length) {
+      const [was, now] = [o, n].map((x) => (x ? colsOf(x) : []));
+      if (o?.dataset.type === 'columns' && was.length === now.length && o.querySelector(':scope > .e-tone-img')?.src === n.querySelector(':scope > .e-tone-img')?.src) {
+        ['is-selected', 'is-moving'].forEach((c) => o.classList.contains(c) && n.classList.add(c));
         o.className = n.className;
-        [...n.children].forEach((c, i) => sync(o.children[i], c));
+        now.forEach((c, i) => sync(was[i], c));
       } else if (!o || (source.get(o) !== n.outerHTML && !E.page?.busy(o))) {
         use = n;
+        const slid = o?.querySelector('.e-slides')?.scrollLeft;
         if (o === at && o) at = o.nextElementSibling;
         o?.remove();
         old.insertBefore(use, at);
         adopt(use);
+        if (slid) use.querySelector('.e-slides')?.scrollTo({ left: slid, behavior: 'instant' }); // beim selben Bild bleiben
         continue;
       }
       if (use === at) at = at.nextElementSibling; else old.insertBefore(use, at);
@@ -283,7 +290,7 @@ const Editor = (() => {
       if (/^[^\s@/:]+@[^\s@/]+\.[a-z]{2,}$/i.test(v)) v = `mailto:${v}`;
       else if (/^\+?[\d\s/()-]{6,}$/.test(v)) v = `tel:${v.replace(/[^\d+]/g, '')}`;
       else if (/^(www\.|[\w-]+(\.[\w-]+)*\.[a-z]{2,}([/?#]|$))/i.test(v)) v = `https://${v}`;
-      if (v !== '' && !/^(https?:\/\/[^\s/]+\.?[^\s]*|mailto:\S+|tel:\S+|\/\S*)$/i.test(v)) {
+      if (v !== '' && !/^(https?:\/\/[^\s/]+\.?[^\s]*|mailto:\S+|tel:\S+|\/\S*|#\S+)$/i.test(v)) {
         free.setCustomValidity(T('Das ist keine gültige Adresse. Beispiel: https://beispiel.de'));
         free.reportValidity();
         return;
@@ -426,12 +433,47 @@ const Editor = (() => {
     return { buttons, reflect, askLink };
   }
 
+  const LABELS = { button_link: 'button_label', button2_link: 'button2_label', link: 'label' };
   /** Ohne Ziel gibt es online keinen Button. Das soll niemanden überraschen. */
-  function buttonHint(data) {
+  function buttonHint(data, label, link) {
     const p = h('p', { class: 'help', role: 'status', 'data-check': '' });
-    p.check = () => { p.textContent = data.button_label && !data.button_link ? T('Der Button erscheint erst, wenn auch ein Ziel gewählt ist.') : ''; };
+    p.check = () => { p.textContent = data[label] && !data[link] ? T('Der Button erscheint erst, wenn auch ein Ziel gewählt ist.') : ''; };
     p.check();
     return p;
+  }
+
+  /** Alle Felder eines Bausteins. „when“ blendet Felder aus, die gerade nichts bewirken; die Gestaltung des Abschnitts steht beisammen. */
+  function fields(defs, data) {
+    const make = (list) => list.map(([k, f]) => {
+      const el = field(f, data, k);
+      if (!f.when || !el) return el;
+      const wrap = h('div', { 'data-check': '' }, el);
+      wrap.check = () => { wrap.hidden = !Object.entries(f.when).every(([on, values]) => values.includes(String(data[on] ?? defs[on].default ?? ''))); };
+      wrap.check();
+      return wrap;
+    });
+    const all = Object.entries(defs);
+    const own = make(all.filter(([, f]) => !f.section && !(E.mode === 'page' && f.inline)));
+    const section = make(all.filter(([, f]) => f.section));
+    if (!section.length) return own;
+    const group = h('fieldset', { class: 'section-fields', 'data-check': '' }, h('legend', {}, T('Gestaltung des Abschnitts')), section);
+    group.check = () => { section.forEach((x) => x.check?.()); group.hidden = section.every((x) => x.hidden); };
+    group.check();
+    return [...own, group];
+  }
+
+  /** Auswahl eines Symbols: zeigt das gewählte, aufgeklappt alle. */
+  function iconField(def, data, name, set) {
+    const now = h('summary', {});
+    const art = (k) => { const s = h('span', { class: 'icon-pic' }); s.innerHTML = D.icons[k] || ''; return s; }; // feste SVGs aus Icons.php
+    const box = h('details', { class: 'icon-field' }, now, h('div', { class: 'icon-grid' }, [['', T('Kein Symbol')], ...Object.entries(def.options)].map(([k, l]) => h('button', { type: 'button', title: l, 'aria-label': l, 'data-icon': k, onclick: () => { set(k, 0); show(); box.open = false; now.focus(); } }, k ? art(k) : '–'))));
+    const show = () => {
+      const k = data[name] || '';
+      now.replaceChildren(`${def.label}: `, k ? art(k) : '', k ? def.options[k] : T('Kein Symbol'));
+      box.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.icon === k)));
+    };
+    show();
+    return box;
   }
 
   function field(def, data, name) {
@@ -446,10 +488,12 @@ const Editor = (() => {
         return richField(def.label, v ?? '', (x) => set(x));
       case 'select':
         return labelled(def.label, h('select', { onchange: (e) => set(e.target.value, 0) }, Object.entries(def.options).map(([k, l]) => h('option', { value: k, selected: String(v ?? def.default) === k }, l))), def.help);
+      case 'icon':
+        return iconField(def, data, name, set);
       case 'bool':
         return h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!v, onchange: (e) => set(e.target.checked, 0) }), def.label);
       case 'link':
-        return h('div', { class: 'stack' }, linkField(def.label, v ?? '', (x) => set(x, 0)), name === 'button_link' ? buttonHint(data) : null);
+        return h('div', { class: 'stack' }, linkField(def.label, v ?? '', (x) => set(x, 0)), LABELS[name] ? buttonHint(data, LABELS[name], name) : null);
       case 'image':
         return h('div', {}, h('span', { class: 'label' }, def.label), Cms.imageField(v, media, D, (id) => set(id, 0)));
       case 'file': {
@@ -570,7 +614,7 @@ const Editor = (() => {
   // ---- Bausteinliste ---------------------------------------------------------------------
   const newId = () => 'b' + [...crypto.getRandomValues(new Uint8Array(4))].map((x) => x.toString(16).padStart(2, '0')).join('');
   const plain = (html) => new DOMParser().parseFromString(String(html).replace(/</g, ' <'), 'text/html').body.textContent.trim().replace(/\s+/g, ' ');
-  const summary = (b) => plain(b.heading || b.title || b.caption || b.text || b.items?.[0]?.title || b.items?.[0]?.question || b.items?.[0]?.label || b.url || '').slice(0, 90);
+  const summary = (b) => plain(b.heading || b.title || b.caption || b.text || b.items?.[0]?.title || b.items?.[0]?.question || b.items?.[0]?.label || b.items?.[0]?.text || b.items?.[0]?.name || b.url || '').slice(0, 90);
 
   function open(id, focus = false) {
     E.openId = E.openId === id && !focus ? null : id;
@@ -585,12 +629,19 @@ const Editor = (() => {
 
   /** Auswahl aller Arten; für Spalten ohne die, die dort nicht hineinpassen. */
   function add(to, then) {
-    const d = Cms.dialog(T('Baustein hinzufügen'), h('div', { class: 'kinds' }, kinds(to.col !== null).map(([type, s]) => h('button', { type: 'button', onclick: () => {
+    const d = Cms.dialog(T('Baustein hinzufügen'), groups(kinds(to.col !== null)).flatMap(([title, list]) => [h('h3', {}, title), h('div', { class: 'kinds' }, list.map(([type, s]) => h('button', { type: 'button', onclick: () => {
       const b = fresh(type);
       d.close();
       insert(b, to);
       then(b.id);
-    } }, h('strong', {}, s.label), h('span', {}, s.help)))));
+    } }, h('strong', {}, s.label), h('span', {}, s.help))))]));
+  }
+
+  /** Arten nach Gruppen: [Name, Liste], eigene zuletzt. */
+  function groups(list) {
+    const out = new Map();
+    list.forEach((x) => { const g = x[1].own ? T('Eigene Bausteine') : x[1].group; if (!out.has(g)) out.set(g, []); out.get(g).push(x); });
+    return [...out];
   }
 
   function move(id, by) {
@@ -616,7 +667,7 @@ const Editor = (() => {
           h('button', { type: 'button', class: 'card-toggle', 'aria-expanded': String(on), onclick: () => { if (on) { E.openId = null; render(); mark(false); } else open(b.id); panel.querySelector(`[data-card="${b.id}"] .card-toggle`).focus(); } }, h('strong', {}, s.label), h('span', {}, summary(b))),
           h('button', { type: 'button', class: 'icon', 'data-move': '-1', disabled: i === 0, 'aria-label': T('%s nach oben', name), onclick: step(-1) }, '↑'),
           h('button', { type: 'button', class: 'icon', 'data-move': '1', disabled: i === blocks.length - 1, 'aria-label': T('%s nach unten', name), onclick: step(1) }, '↓')),
-        on ? h('div', { class: 'card-body' }, retired(s), Object.entries(s.fields).map(([k, f]) => field(f, b, k)), h('div', { class: 'card-foot' },
+        on ? h('div', { class: 'card-body' }, retired(s), fields(s.fields, b), h('div', { class: 'card-foot' },
           h('button', { type: 'button', class: 'quiet', onclick: () => { const c = copy(b); insert(c, { ...where, index: i + 1 }); open(c.id, true); } }, T('Verdoppeln')),
           h('button', { type: 'button', class: 'danger', onclick: () => remove(b.id) }, T('Löschen')))) : null));
     });
@@ -687,6 +738,6 @@ const Editor = (() => {
     say(D.status === 'live' ? T('Alles gespeichert') : T('Entwurf gespeichert'));
   }
 
-  return Object.assign(E, { start, about, title, changed, render, mark, locate, find, fresh, copy, insert, moveTo, move, remove, add, kinds, topOnly, field, retired, richTools, labelled, showPane,
+  return Object.assign(E, { start, about, title, changed, render, mark, locate, find, fresh, copy, insert, moveTo, move, remove, add, kinds, groups, topOnly, colsOf, fields, retired, richTools, labelled, showPane,
     redraw: () => { if (!dirty && !running) draw(lastHtml); } });
 })();

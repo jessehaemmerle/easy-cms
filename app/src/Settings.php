@@ -5,15 +5,17 @@ namespace EasyCms;
 
 final class Settings
 {
-    public const STYLES = ['klar', 'warm', 'magazin', 'nacht'];
-    public const FONTS = ['figtree', 'source-serif', 'bricolage', 'atkinson'];
+    public const STYLES = ['klar', 'warm', 'magazin', 'nacht', 'atelier', 'garten', 'fest', 'salon', 'werkstatt', 'abend'];
+    public const FONTS = ['figtree', 'source-serif', 'bricolage', 'atkinson', 'fraunces', 'bodoni-moda', 'unbounded', 'big-shoulders', 'newsreader', 'instrument-sans'];
+    /** Seitenkopf: Name links und Menü rechts, beides in der Mitte, oder über dem ersten Bild */
+    public const HEADERS = ['normal', 'center', 'over'];
     private const PER_LANG = ['site_name' => 80, 'tagline' => 160, 'footer' => 1000, 'news_title' => 80];
     /** Nur diese Einstellungen darf Claude ändern, und auch nur für einen Administrator. */
     public const CLAUDE = ['site_name', 'tagline', 'footer', 'news_title', 'design'];
     private const DEFAULTS = [
         'site_name' => [], 'tagline' => [], 'footer' => [], 'news_title' => [], 'langs' => ['de'], 'base_url' => '',
         'contact_email' => '', 'privacy_page' => null, 'news_nav' => true,
-        'design' => ['style' => 'klar', 'accent' => '#1f6f5c', 'font' => 'figtree', 'logo' => null],
+        'design' => ['style' => 'klar', 'accent' => '#1f6f5c', 'font' => 'figtree', 'logo' => null, 'header' => 'normal'],
     ];
 
     /** @var array<string,mixed>|null */
@@ -137,6 +139,7 @@ final class Settings
             $ok = match ($k) {
                 'style' => is_string($x) && $this->styleExists($x),
                 'font' => in_array($x, self::FONTS, true),
+                'header' => in_array($x, self::HEADERS, true),
                 'accent' => is_string($x) && preg_match('/^#[0-9a-f]{6}$/i', $x) === 1,
                 'logo' => $x === null || $x === '' || ctype_digit((string) $x) && $this->db->val("SELECT 1 FROM media WHERE id = ? AND kind = 'image'", [(int) $x]),
                 default => false,

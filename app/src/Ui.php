@@ -6,6 +6,20 @@ namespace EasyCms;
 /** Kleine Bauteile der Admin-Vorlagen. */
 final class Ui
 {
+    /** Mitgelieferte Stile: Name und Beschreibung. @return array<string,array{0:string,1:string}> */
+    public static function styles(): array
+    {
+        return ['klar' => [t('Klar'), t('Viel Weiß, ruhige Flächen')], 'warm' => [t('Warm'), t('Weiche Formen, freundlicher Ton')], 'magazin' => [t('Magazin'), t('Große Überschriften, kräftige Linien')], 'nacht' => [t('Nacht'), t('Heller Text auf dunklem Grund')],
+            'atelier' => [t('Atelier'), t('Kühl, eckig, viel Luft für Bilder')], 'garten' => [t('Garten'), t('Zartes Grün, Bilder wie Blätter')], 'fest' => [t('Fest'), t('Dicke Rahmen und harte Schatten')], 'salon' => [t('Salon'), t('Elegante Schrift, Bilder im Bogen')],
+            'werkstatt' => [t('Werkstatt'), t('Schmale, große Schrift und schräge Kanten')], 'abend' => [t('Abend'), t('Tiefes Grün mit warmem Licht')]];
+    }
+
+    /** @return array<string,string> */
+    public static function fonts(): array
+    {
+        return ['figtree' => 'Figtree', 'source-serif' => 'Source Serif', 'bricolage' => 'Bricolage Grotesque', 'atkinson' => 'Atkinson Hyperlegible', 'fraunces' => 'Fraunces', 'bodoni-moda' => 'Bodoni Moda', 'unbounded' => 'Unbounded', 'big-shoulders' => 'Big Shoulders', 'newsreader' => 'Newsreader', 'instrument-sans' => 'Instrument Sans'];
+    }
+
     public static function status(string $status): string
     {
         $label = ['live' => t('Online'), 'changed' => t('Online, Änderungen offen'), 'draft' => t('Entwurf'), 'missing' => t('Fehlt noch')][$status];

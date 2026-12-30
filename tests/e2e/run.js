@@ -736,16 +736,16 @@ function png(w, h2, [r, g, b]) {
 
   await step('Design', async () => {
     await page.goto(base + '/admin/design');
-    await page.getByLabel(/^Nacht/).check();
+    await page.getByRole('radio', { name: /^Nacht/ }).check();
     const preview = page.frameLocator('#design-preview');
     await preview.locator('html.style-nacht').waitFor();
     await shot('14-design');
-    await page.getByLabel(/^Magazin/).check();
+    await page.getByRole('radio', { name: /^Magazin/ }).check();
     await page.getByRole('button', { name: 'Design übernehmen' }).click();
     await visitor.goto(base + '/');
     await visitor.locator('html.style-magazin').waitFor({ state: 'attached' });
     if (shots) {
-      for (const style of ['klar', 'warm', 'magazin', 'nacht']) {
+      for (const style of ['klar', 'warm', 'magazin', 'nacht', 'atelier', 'garten', 'fest', 'salon', 'werkstatt', 'abend']) {
         await page.locator(`input[value=${style}]`).check();
         await page.getByRole('button', { name: 'Design übernehmen' }).click();
         await page.getByText('Das neue Design ist online.').waitFor();
@@ -753,6 +753,104 @@ function png(w, h2, [r, g, b]) {
         await shot(`20-stil-${style}`, visitor, true);
       }
     }
+  });
+
+  await step('Gestalten: Vorlage, Titelbild, Karussell, Symbole, Hintergründe', async () => {
+    await page.goto(base + '/admin/pages');
+    await page.getByLabel('Titel der neuen Seite').fill('Willkommen');
+    await page.getByRole('radio', { name: 'Startseite', exact: true }).check();
+    await page.getByRole('button', { name: 'Seite anlegen' }).click();
+    await ready();
+    const form = await page.locator('.side').isHidden();
+    if (form) { await page.getByRole('button', { name: 'Seite', exact: true }).click(); await ready(); }
+    const frame = page.frameLocator('.stage iframe');
+    const side = page.locator('.side');
+    const all = async () => { if (await side.getByRole('button', { name: 'Alle Bausteine' }).count()) await side.getByRole('button', { name: 'Alle Bausteine' }).click(); };
+    const kind = async (name) => { await all(); await page.locator('.palette').getByRole('button', { name, exact: true }).click(); await settle(); };
+    const upload = async (button, name, color) => {
+      await button.click();
+      await page.getByLabel('Neu hochladen').setInputFiles({ name, mimeType: 'image/png', buffer: png(1200, 800, color) });
+      await page.getByLabel(/Bildbeschreibung für Menschen/).waitFor({ state: 'detached' }).catch(() => {});
+      await settle();
+    };
+    assert.deepEqual(await order(), ['hero', 'features', 'image_text', 'testimonials', 'cta']);
+    await shot('40-vorlage');
+    // Titelbereich: Anordnung wechseln, nur passende Felder sind zu sehen
+    await frame.locator('.block-hero').click({ position: { x: 4, y: 4 } });
+    await side.getByLabel('Anordnung').selectOption({ label: 'Text in der Mitte' });
+    await settle();
+    await side.getByRole('combobox', { name: 'Hintergrund', exact: true }).waitFor();
+    await side.getByLabel('Anordnung').selectOption({ label: 'Großes Bild mit Text darauf' });
+    await settle();
+    assert.equal(await side.getByRole('combobox', { name: 'Hintergrund', exact: true }).count(), 0);
+    await upload(side.getByRole('button', { name: 'Bild auswählen' }).first(), 'tal.png', [70, 110, 90]);
+    await frame.locator('.block-hero.is-full img').waitFor();
+    // Hintergrund mit Akzentfarbe: Text und Symbole bleiben lesbar
+    await frame.locator('.block-features h2').click();
+    await side.getByRole('combobox', { name: 'Hintergrund', exact: true }).focus(); // beendet das Schreiben auf der Seite
+    await side.getByRole('combobox', { name: 'Hintergrund', exact: true }).selectOption({ label: 'Akzentfarbe' });
+    await settle();
+    await frame.locator('.block-features.e-tone-accent').waitFor();
+    await side.locator('.icon-field summary').first().click();
+    const drawn = () => frame.locator('.e-features li').first().locator('svg').evaluate((x) => x.innerHTML);
+    const icon = await drawn();
+    await shot('41-symbole');
+    await side.locator('.icon-field').first().locator('[data-icon=leaf]').click();
+    await settle();
+    assert.notEqual(await drawn(), icon);
+    // Karussell mit drei Bildern
+    await kind('Karussell');
+    for (const [i, c] of [[0, [180, 90, 60]], [1, [60, 90, 180]], [2, [90, 150, 90]]]) {
+      const item = side.getByRole('group', { name: `Bild ${i + 1}`, exact: true });
+      if (!await item.count()) await side.getByRole('button', { name: 'Bild hinzufügen' }).click();
+      await item.getByLabel('Titel').fill(`Ansicht ${i + 1}`);
+      await upload(item.getByRole('button', { name: 'Bild auswählen' }), `ansicht${i}.png`, c);
+    }
+    await frame.locator('.e-slide').nth(1).waitFor();
+    // Auf der Seite schreiben, auch im zweiten Bild: Es bleibt dabei stehen
+    await frame.locator('[data-slide="1"]').click();
+    await frame.locator('.e-slide-at', { hasText: '2 / 3' }).waitFor();
+    await frame.locator('.e-slide').nth(1).locator('h3').click();
+    await page.keyboard.press('End');
+    await page.keyboard.type(' vom See');
+    await settle();
+    assert.match(await frame.locator('.e-slide').nth(1).innerText(), /Ansicht 2 vom See/);
+    assert.match(await frame.locator('.e-slide-at').innerText(), /2 \/ 3/);
+    await shot('42-karussell');
+    assert.ok((await order()).includes('carousel'));
+    if (form) await page.getByRole('button', { name: 'Formular', exact: true }).click();
+    await publish();
+    await visitor.goto(base + '/willkommen');
+    const box = visitor.locator('.e-carousel');
+    await box.getByRole('button', { name: 'Nächstes Bild' }).click();
+    await visitor.locator('.e-slide-at', { hasText: '2 / 3' }).waitFor();
+    await box.locator('.e-slides').focus();
+    await visitor.keyboard.press('ArrowLeft');
+    await visitor.locator('.e-slide-at', { hasText: '1 / 3' }).waitFor();
+    // Schnell hintereinander: Jeder Druck zählt
+    await visitor.waitForTimeout(800);
+    await visitor.keyboard.press('ArrowRight');
+    await visitor.keyboard.press('ArrowRight');
+    await visitor.locator('.e-slide-at', { hasText: '3 / 3' }).waitFor();
+    await shot('43-willkommen', visitor, true);
+    // Neuer Stil bringt passende Farbe und Schrift mit, der Seitenkopf liegt über dem Bild
+    await page.goto(base + '/admin/design');
+    const accent = await page.getByLabel('Akzentfarbe').inputValue();
+    await page.getByRole('radio', { name: /^Garten/ }).check();
+    assert.notEqual(await page.getByLabel('Akzentfarbe').inputValue(), accent);
+    await page.getByLabel('Seitenkopf').selectOption({ label: 'Über dem großen Titelbild' });
+    await page.frameLocator('#design-preview').locator('html.style-garten body.head-over').waitFor();
+    await shot('44-design-garten');
+    await page.getByRole('button', { name: 'Design übernehmen' }).click();
+    await page.getByText('Das neue Design ist online.').waitFor();
+    await visitor.goto(base + '/willkommen');
+    const top = async (sel) => (await visitor.locator(sel).first().boundingBox()).y;
+    assert.equal(await top('.block-hero'), 0, 'Das Titelbild beginnt ganz oben, unter dem Seitenkopf');
+    await shot('45-garten', visitor, true);
+    await page.getByRole('radio', { name: /^Magazin/ }).check();
+    await page.getByLabel('Seitenkopf').selectOption({ label: 'Name links, Menü rechts' });
+    await page.getByRole('button', { name: 'Design übernehmen' }).click();
+    await page.getByText('Das neue Design ist online.').waitFor();
   });
 
   let token;

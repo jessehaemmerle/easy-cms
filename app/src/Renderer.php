@@ -6,6 +6,8 @@ namespace EasyCms;
 /** Macht aus Bausteinen HTML. Vorschau und öffentliche Website benutzen dieselben Funktionen. */
 final class Renderer
 {
+    use DesignBlocks;
+
     private string $lang = 'de';
     private bool $preview = false;
     /** @var array<int,array<string,mixed>|null> */
@@ -94,9 +96,11 @@ final class Renderer
         if ($inner === '') {
             return '';
         }
-        $class = $own ? 'block block-own ' . self::ownClass($b['type'])
-            : 'block block-' . strtr($b['type'], '_', '-') . (isset($b['layout']) ? ' is-' . $b['layout'] : '') . (isset($b['width']) ? ' is-' . $b['width'] : '') . (isset($b['image_side']) ? ' image-' . $b['image_side'] : '')
-                . ($b['type'] === 'columns' ? ' cols-' . count($b['columns']) : '');
+        $tone = $this->tone($b, $schema['fields']);
+        $class = ($own ? 'block block-own ' . self::ownClass($b['type'])
+            : 'block block-' . strtr($b['type'], '_', '-') . (isset($b['layout']) ? ' is-' . $b['layout'] : '') . (isset($b['width']) ? ' is-' . $b['width'] : '') . (isset($b['image_side']) ? ' image-' . $b['image_side'] : '') . (in_array($b['view'] ?? 'grid', ['grid', 'plain'], true) ? '' : ' view-' . $b['view'])
+                . ($b['type'] === 'columns' ? ' cols-' . count($b['columns']) : '')) . $this->section($b, $schema['fields'], $tone);
+        $inner = ($tone === 'image' ? $this->backdrop($b, $first) : '') . $inner;
         return '<section class="' . e($class) . ($this->preview && $empty ? ' is-empty' : '') . '"' . ($b['type'] === 'contact' ? ' id="contact"' : '')
             . ($this->preview ? ' data-block="' . e($b['id']) . '" data-type="' . e($b['type']) . '" aria-label="' . e($schema['label']) . '"' : '') . ">$inner</section>";
     }
@@ -205,8 +209,15 @@ final class Renderer
         }
         $links = [];
         $root = '.' . self::ownClass($b['type']);
+        // Der Rahmen erbt keine Farben: die der Fläche mitgeben, auf der der Baustein steht.
+        $look = $this->app->custom()->look($extra['style'] ?? null);
+        $at = Blocks::find($doc['blocks'], $id);
+        $tone = $this->tone($b, $schema['fields']) ?: ($at && $at[0] ? $this->tone($doc['blocks'][$at[0][0]], Blocks::schema()['columns']['fields']) : '');
+        foreach ($tone === '' ? [] : ['bg', 'soft', 'text', 'muted', 'line', 'accent', 'on-accent', 'link'] as $k) {
+            $look['vars'][$k] = $look['vars']["$tone-$k"];
+        }
         $html = View::render('block-frame', [
-            'lang' => $lang, 'title' => $schema['label'], 'look' => $this->app->custom()->look($extra['style'] ?? null), 'css' => Css::scope($schema['css'], $root), 'class' => substr($root, 1), 'html' => $this->template($b, $schema, $links),
+            'lang' => $lang, 'title' => $schema['label'], 'look' => $look, 'css' => Css::scope($schema['css'], $root), 'class' => substr($root, 1), 'html' => $this->template($b, $schema, $links),
             'data' => ['data' => $this->values($schema['fields'], $b), 'lang' => $lang, 'code' => $schema['js']],
             'fonts' => (string) preg_replace('~url\(fonts/~', 'url(' . $this->app->url('/block-frame/font/'), (string) file_get_contents($this->app->root . '/assets/fonts.css')),
         ]);
@@ -223,7 +234,7 @@ final class Renderer
             foreach ($defs as $name => $d) {
                 $out[$name] = match ($d['type']) {
                     'text' => $d['label'], 'textarea' => t('Hier steht ein kurzer Beispieltext.'), 'richtext' => '<p>' . e(t('Hier steht ein kurzer Beispieltext.')) . '</p>',
-                    'link' => '/', 'bool' => true, 'select' => $d['default'], 'images' => [], 'items' => array_fill(0, 3, $fill($d['fields'])), 'video' => '', default => null,
+                    'link' => '/', 'icon' => 'star', 'bool' => true, 'select' => $d['default'], 'images' => [], 'items' => array_fill(0, 3, $fill($d['fields'])), 'video' => '', default => null,
                 };
             }
             return $out;
@@ -260,16 +271,6 @@ final class Renderer
     }
 
     // ---- Bausteine --------------------------------------------------------------------------
-
-    private function blockHero(array $b, bool $first): string
-    {
-        if ($b['heading'] . $b['text'] === '' && !$b['image'] && !$this->edit) {
-            return '';
-        }
-        $img = $this->img($b['image'], $b['layout'] === 'cover' ? '100vw' : '(min-width: 60rem) 50vw, 100vw', !$first);
-        return '<div class="hero-inner' . ($img === '' ? ' no-image' : '') . '"><div class="hero-text">' . $this->el($first ? 'h1' : 'h2', $b['heading'], 'heading')
-            . $this->para($b['text'], 'text', 'lead') . $this->button($b) . '</div>' . $this->pick('image', $img) . '</div>';
-    }
 
     private function blockText(array $b): string
     {
@@ -675,7 +676,7 @@ final class Renderer
         $html = View::render('site', $v + [
             'app' => $this->app, 'lang' => $this->lang, 'nonce' => $nonce, 'css' => Theme::css($look['vars']), 'after' => $look['css'] . $this->ownCss(), 'look' => $look,
             'site_name' => $s->text('site_name', $this->lang), 'tagline' => $s->text('tagline', $this->lang), 'footer' => $s->text('footer', $this->lang),
-            'logo' => $design['logo'] ? $this->img($design['logo'], '14rem', false) : '', 'nav' => $main, 'footer_nav' => $this->nav('footer', $v['entry'] ?? 0),
+            'header' => $this->extra['header'] ?? $design['header'], 'logo' => $design['logo'] ? $this->img($design['logo'], '14rem', false) : '', 'nav' => $main, 'footer_nav' => $this->nav('footer', $v['entry'] ?? 0),
             'langs' => count($langs) > 1 ? $langs : [], 'home' => $this->app->url(($this->app->content()->text($home, $this->lang)['published'] ?? null) !== null ? $this->prefix() . '/' : '/'), 'preview' => $this->preview,
             'description' => '', 'og_image' => null, 'is_home' => false, 'path' => null, 'alternates' => [], 'has_news' => $this->posts() !== [], 'feed' => $this->app->url($this->newsPath() . '/feed.xml'),
         ]);

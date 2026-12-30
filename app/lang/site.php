@@ -10,6 +10,7 @@ return [
         'error_again' => 'Deine Nachricht ist noch nicht verschickt. Bitte noch einmal absenden.', 'error_many' => 'Gerade kamen zu viele Nachrichten an. Bitte später noch einmal versuchen.',
         'play' => 'Video abspielen', 'video_note' => 'Beim Abspielen werden Daten an %s übertragen.',
         '404_title' => 'Seite nicht gefunden', '404_text' => 'Unter dieser Adresse gibt es keine Seite.', 'home' => 'Zur Startseite', 'error_title' => 'Das hat nicht geklappt', 'error_text' => 'Bitte versuche es noch einmal.',
+        'prev' => 'Vorheriges Bild', 'next' => 'Nächstes Bild', 'slides' => 'Bilder zum Blättern',
         'date' => 'd.m.Y',
     ],
     'en' => [
@@ -21,6 +22,7 @@ return [
         'error_again' => 'Your message has not been sent yet. Please send it again.', 'error_many' => 'Too many messages arrived just now. Please try again later.',
         'play' => 'Play video', 'video_note' => 'Playing it sends data to %s.',
         '404_title' => 'Page not found', '404_text' => 'There is no page at this address.', 'home' => 'Go to the home page', 'error_title' => 'That did not work', 'error_text' => 'Please try again.',
+        'prev' => 'Previous slide', 'next' => 'Next slide', 'slides' => 'Slides',
         'date' => 'j M Y',
     ],
     'fr' => [
@@ -32,6 +34,7 @@ return [
         'error_again' => 'Votre message n’a pas encore été envoyé. Veuillez l’envoyer à nouveau.', 'error_many' => 'Trop de messages viennent d’arriver. Veuillez réessayer plus tard.',
         'play' => 'Lire la vidéo', 'video_note' => 'La lecture transmet des données à %s.',
         '404_title' => 'Page introuvable', '404_text' => 'Il n’y a pas de page à cette adresse.', 'home' => 'Aller à l’accueil', 'error_title' => 'Cela n’a pas fonctionné', 'error_text' => 'Veuillez réessayer.',
+        'prev' => 'Image précédente', 'next' => 'Image suivante', 'slides' => 'Images à faire défiler',
         'date' => 'd/m/Y',
     ],
     'it' => [
@@ -43,6 +46,7 @@ return [
         'error_again' => 'Il messaggio non è ancora stato inviato. Invialo di nuovo.', 'error_many' => 'Sono arrivati troppi messaggi. Riprova più tardi.',
         'play' => 'Riproduci video', 'video_note' => 'La riproduzione trasmette dati a %s.',
         '404_title' => 'Pagina non trovata', '404_text' => 'A questo indirizzo non c’è nessuna pagina.', 'home' => 'Vai alla pagina iniziale', 'error_title' => 'Non ha funzionato', 'error_text' => 'Riprova.',
+        'prev' => 'Immagine precedente', 'next' => 'Immagine successiva', 'slides' => 'Immagini da scorrere',
         'date' => 'd/m/Y',
     ],
     'es' => [
@@ -54,6 +58,7 @@ return [
         'error_again' => 'Tu mensaje aún no se ha enviado. Envíalo de nuevo.', 'error_many' => 'Han llegado demasiados mensajes. Inténtalo más tarde.',
         'play' => 'Reproducir vídeo', 'video_note' => 'Al reproducirlo se envían datos a %s.',
         '404_title' => 'Página no encontrada', '404_text' => 'No hay ninguna página en esta dirección.', 'home' => 'Ir al inicio', 'error_title' => 'No ha funcionado', 'error_text' => 'Inténtalo de nuevo.',
+        'prev' => 'Imagen anterior', 'next' => 'Imagen siguiente', 'slides' => 'Imágenes para pasar',
         'date' => 'd/m/Y',
     ],
 ];

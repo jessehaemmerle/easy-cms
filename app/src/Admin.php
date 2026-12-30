@@ -231,9 +231,28 @@ final class Admin
         $type = $this->req->str('type');
         return $this->guard($type === 'post' ? '/posts' : '/pages', function () use ($type) {
             $lang = $this->app->settings()->defaultLang();
-            $r = $this->app->content()->create($type, $lang, ['title' => $this->req->str('title'), 'blocks' => [['type' => 'text']]], $this->by, $type === 'page' ? ['nav' => $this->req->str('nav') ?: 'none'] : []);
+            $r = $this->app->content()->create($type, $lang, ['title' => $this->req->str('title'), 'blocks' => $type === 'page' ? $this->template($this->req->str('template'), $lang) : [['type' => 'text']]], $this->by, $type === 'page' ? ['nav' => $this->req->str('nav') ?: 'none'] : []);
             return $this->to("/edit?id={$r['id']}&lang=$lang");
         });
+    }
+
+    /** Bausteine einer Vorlage, sonst eine leere Seite. */
+    private function template(string $key, string $lang): array
+    {
+        $all = require $this->app->root . '/app/lang/templates.' . ($lang === 'de' ? 'de' : 'en') . '.php';
+        if (!isset($all[$key])) {
+            return [['type' => 'text']];
+        }
+        // Die Buttons führen zur ersten Seite mit Kontaktformular.
+        $contact = '';
+        foreach ($this->app->content()->list('page') as $e) {
+            $t = $this->app->content()->text($e['id'], $lang);
+            if ($t && in_array('contact', array_column(Blocks::flat($t['draft']['blocks']), 'type'), true)) {
+                $contact = 'page:' . $e['id'];
+                break;
+            }
+        }
+        return json_decode(str_replace('{contact}', $contact, Util::json($all[$key]['blocks'])), true);
     }
 
     /** Eigene Weiterleitung bei Erfolg, sonst Meldung auf $path. */
@@ -298,7 +317,7 @@ final class Admin
             'id' => $e['id'], 'lang' => $lang, 'type' => $e['type'], 'home' => (bool) $e['is_home'], 'version' => $t['version'], 'doc' => $t['draft'],
             // Solange die Adresse aus dem Titel entstanden und nichts online ist, folgt sie ihm weiter.
             'autoSlug' => $t['published'] === null && preg_match('/^' . preg_quote(Util::slug($t['draft']['title']), '/') . '(-\d+)?$/u', $t['draft']['slug']) === 1, 'status' => Content::status($t),
-            'schema' => array_map(static fn($s) => array_diff_key($s, ['html' => 1, 'css' => 1, 'js' => 1]), Blocks::schema()), 'topOnly' => Blocks::TOP_ONLY, 'ui' => $this->app->url('/assets/admin-ui.css?v=' . EASYCMS_VERSION), 'links' => $links, 'media' => (object) $media, 'path' => $this->prefixOf($e, $lang), 'url' => $this->app->url($c->path($e, $lang)),
+            'schema' => array_map(static fn($s) => array_diff_key($s, ['html' => 1, 'css' => 1, 'js' => 1]), Blocks::schema()), 'topOnly' => Blocks::TOP_ONLY, 'icons' => Icons::all(), 'ui' => $this->app->url('/assets/admin-ui.css?v=' . EASYCMS_VERSION), 'links' => $links, 'media' => (object) $media, 'path' => $this->prefixOf($e, $lang), 'url' => $this->app->url($c->path($e, $lang)),
             'api' => $this->app->url('/admin/api'), 'preview' => $this->app->url("/admin/preview?id={$e['id']}&lang=$lang"),
         ] + $this->mediaConfig()]);
     }
@@ -502,7 +521,7 @@ final class Admin
     {
         $in = $this->req->json() ?? [];
         $accent = is_string($in['accent'] ?? null) && preg_match('/^#[0-9a-f]{6}$/iD', $in['accent']) ? strtolower($in['accent']) : '#1f6f5c';
-        return Response::json(['palette' => Theme::palette(is_string($in['style'] ?? null) ? $in['style'] : 'klar', $accent)]);
+        return Response::json(['palette' => Theme::look(['style' => in_array($in['style'] ?? null, Settings::STYLES, true) ? $in['style'] : 'klar', 'accent' => $accent, 'font' => 'figtree'], null)['vars']]);
     }
 
     private function mediaInfo(array $m): array
@@ -605,12 +624,12 @@ final class Admin
     {
         $d = $this->app->settings()->get('design');
         $logo = $d['logo'] ? $this->app->media()->get($d['logo']) : null;
-        return $this->view('design', t('Design'), ['design' => $d, 'data' => ['media' => (object) ($logo ? [$logo['id'] => $this->mediaInfo($logo)] : []), 'api' => $this->app->url('/admin/api'), 'lang' => $this->app->settings()->defaultLang()] + $this->mediaConfig(), 'home' => $this->app->content()->home(), 'themes' => $this->app->custom()->all('theme')]);
+        return $this->view('design', t('Design'), ['design' => $d, 'data' => ['suggest' => Theme::SUGGEST, 'media' => (object) ($logo ? [$logo['id'] => $this->mediaInfo($logo)] : []), 'api' => $this->app->url('/admin/api'), 'lang' => $this->app->settings()->defaultLang()] + $this->mediaConfig(), 'home' => $this->app->content()->home(), 'themes' => $this->app->custom()->all('theme')]);
     }
 
     private function designSave(): Response
     {
-        $design = ['style' => $this->req->str('style'), 'logo' => $this->req->str('logo')];
+        $design = ['style' => $this->req->str('style'), 'logo' => $this->req->str('logo'), 'header' => $this->req->str('header') ?: 'normal'];
         if (in_array($design['style'], Settings::STYLES, true)) {
             $design += ['accent' => $this->req->str('accent'), 'font' => $this->req->str('font')];
         }
